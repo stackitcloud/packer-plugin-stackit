@@ -1,0 +1,9 @@
+project_id        = "b6919590-2081-4f5b-81ed-2d8eef06db82"
+region            = "eu01"
+server_name       = "my-packer-plugin"
+token             = "token"
+availability_zone = "eu01-1"
+machine_type      = "g1.1"
+image_id          = "13521a55-8f5a-4098-b9d7-7e9653fe52df"
+boot_volume_size  = 20
+snapshot_name     = "our-second-image"

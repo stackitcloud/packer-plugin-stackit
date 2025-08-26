@@ -1,0 +1,122 @@
+// Copyright (c) HashiCorp, Inc.
+// SPDX-License-Identifier: MPL-2.0
+
+//go:generate packer-sdc mapstructure-to-hcl2 -type Config
+
+package stackit
+
+import (
+	"context"
+	"os"
+
+	"github.com/hashicorp/hcl/v2/hcldec"
+	"github.com/hashicorp/packer-plugin-sdk/common"
+	"github.com/hashicorp/packer-plugin-sdk/multistep"
+	"github.com/hashicorp/packer-plugin-sdk/multistep/commonsteps"
+	"github.com/hashicorp/packer-plugin-sdk/packer"
+	"github.com/hashicorp/packer-plugin-sdk/template/config"
+)
+
+const BuilderId = "stackit.builder"
+
+type Config struct {
+	common.PackerConfig `mapstructure:",squash"`
+
+	MockOption string `mapstructure:"mock"`
+
+	ProjectID        string `mapstructure:"project_id"`
+	Region           string `mapstructure:"region"`
+	Token            string `mapstructure:"token"`
+	ServerName       string `mapstructure:"server_name"`
+	AvailabilityZone string `mapstructure:"availability_zone"`
+	MachineType      string `mapstructure:"machine_type"`
+	ImageID          string `mapstructure:"image_id"`
+	BootVolumeSizeGB int64  `mapstructure:"boot_volume_size"`
+
+	SnapshotName string `mapstructure:"snapshot_name"`
+}
+
+type Builder struct {
+	config Config
+	runner multistep.Runner
+}
+
+func (b *Builder) ConfigSpec() hcldec.ObjectSpec { return b.config.FlatMapstructure().HCL2Spec() }
+
+func (b *Builder) Prepare(raws ...interface{}) ([]string, []string, error) {
+	if err := config.Decode(&b.config, &config.DecodeOpts{
+		PluginType:  "packer.builder.stackit", // <- WICHTIG
+		Interpolate: true,
+	}, raws...); err != nil {
+		return nil, nil, err
+	}
+
+	if b.config.Token == "" {
+		if env := os.Getenv("STACKIT_TOKEN"); env != "" {
+			b.config.Token = env
+		}
+	}
+
+	var errs *packer.MultiError
+	if errs != nil && len(errs.Errors) > 0 {
+		return nil, nil, errs
+	}
+
+	return nil, nil, nil
+}
+
+func (b *Builder) Run(ctx context.Context, ui packer.Ui, hook packer.Hook) (packer.Artifact, error) {
+	steps := []multistep.Step{}
+
+	steps = append(steps,
+		&StepSayConfig{
+			MockConfig: b.config.MockOption,
+		},
+		&StepCreateServer{
+			ProjectID:        b.config.ProjectID,
+			Region:           b.config.Region,
+			Token:            b.config.Token,
+			ServerName:       b.config.ServerName,
+			AvailabilityZone: b.config.AvailabilityZone,
+			MachineType:      b.config.MachineType,
+			ImageID:          b.config.ImageID,
+			BootVolumeSizeGB: b.config.BootVolumeSizeGB,
+		},
+		&StepStopServer{
+			ProjectID: b.config.ProjectID,
+			Region:    b.config.Region,
+			Token:     b.config.Token,
+		},
+		&StepSnapshotVolume{
+			ProjectID:    b.config.ProjectID,
+			Region:       b.config.Region,
+			Token:        b.config.Token,
+			SnapshotName: b.config.SnapshotName,
+		},
+
+		new(commonsteps.StepProvision),
+	)
+
+	state := new(multistep.BasicStateBag)
+	state.Put("hook", hook)
+	state.Put("ui", ui)
+
+	state.Put("generated_data", map[string]interface{}{
+		"GeneratedMockData": "mock-build-data",
+	})
+
+	b.runner = commonsteps.NewRunner(steps, b.config.PackerConfig, ui)
+	b.runner.Run(ctx, state)
+
+	if err, ok := state.GetOk("error"); ok {
+		return nil, err.(error)
+	}
+
+	serverID, _ := state.Get("server_id").(string)
+	artifact := &Artifact{
+		StateData: map[string]interface{}{
+			"server_id": serverID,
+		},
+	}
+	return artifact, nil
+}

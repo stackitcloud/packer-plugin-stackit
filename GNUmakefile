@@ -1,4 +1,4 @@
-NAME=scaffolding
+NAME=stackit
 BINARY=packer-plugin-${NAME}
 
 COUNT?=1
@@ -12,7 +12,7 @@ build:
 	@go build -o ${BINARY}
 
 dev:
-	go build -ldflags="-X '${PLUGIN_FQN}/version.VersionPrerelease=dev'" -o ${BINARY}
+	go build -ldflags="-X '${PLUGIN_FQN}/version.VersionPrerelease='" -o ${BINARY}
 	packer plugins install --path ${BINARY} "$(shell echo "${PLUGIN_FQN}" | sed 's/packer-plugin-//')"
 
 test:
