@@ -11,6 +11,7 @@ import (
 
 	"github.com/hashicorp/hcl/v2/hcldec"
 	"github.com/hashicorp/packer-plugin-sdk/common"
+	"github.com/hashicorp/packer-plugin-sdk/communicator"
 	"github.com/hashicorp/packer-plugin-sdk/multistep"
 	"github.com/hashicorp/packer-plugin-sdk/multistep/commonsteps"
 	"github.com/hashicorp/packer-plugin-sdk/packer"
@@ -34,6 +35,10 @@ type Config struct {
 	BootVolumeSizeGB int64  `mapstructure:"boot_volume_size"`
 
 	SnapshotName string `mapstructure:"snapshot_name"`
+
+	Comm            communicator.Config `mapstructure:",squash"`
+	UseFloatingIP   bool                `mapstructure:"use_floating_ip"`
+	ReusePublicIPID string              `mapstructure:"reuse_public_ip_id"`
 }
 
 type Builder struct {
@@ -45,7 +50,7 @@ func (b *Builder) ConfigSpec() hcldec.ObjectSpec { return b.config.FlatMapstruct
 
 func (b *Builder) Prepare(raws ...interface{}) ([]string, []string, error) {
 	if err := config.Decode(&b.config, &config.DecodeOpts{
-		PluginType:  "packer.builder.stackit", // <- WICHTIG
+		PluginType:  "packer.builder.stackit",
 		Interpolate: true,
 	}, raws...); err != nil {
 		return nil, nil, err
@@ -69,8 +74,9 @@ func (b *Builder) Run(ctx context.Context, ui packer.Ui, hook packer.Hook) (pack
 	steps := []multistep.Step{}
 
 	steps = append(steps,
-		&StepSayConfig{
-			MockConfig: b.config.MockOption,
+		&communicator.StepSSHKeyGen{
+			CommConf:            &b.config.Comm,
+			SSHTemporaryKeyPair: b.config.Comm.SSHTemporaryKeyPair,
 		},
 		&StepCreateServer{
 			ProjectID:        b.config.ProjectID,
@@ -82,6 +88,25 @@ func (b *Builder) Run(ctx context.Context, ui packer.Ui, hook packer.Hook) (pack
 			ImageID:          b.config.ImageID,
 			BootVolumeSizeGB: b.config.BootVolumeSizeGB,
 		},
+		/**
+		&StepAllocatePublicIP{
+			Enable:          b.config.UseFloatingIP,
+			ReusePublicIPID: b.config.ReusePublicIPID,
+			ProjectID:       b.config.ProjectID,
+			Region:          b.config.Region,
+			Token:           b.config.Token,
+		},
+		&communicator.StepConnect{
+			Config:    &b.config.Comm,
+			Host:      CommHostFromState(),
+			SSHConfig: b.config.Comm.SSHConfigFunc(),
+		},
+		new(commonsteps.StepProvision),
+
+		&commonsteps.StepCleanupTempKeys{
+			Comm: &b.config.Comm,
+		},
+		*/
 		&StepStopServer{
 			ProjectID: b.config.ProjectID,
 			Region:    b.config.Region,
