@@ -25,6 +25,7 @@ type Config struct {
 
 	MockOption string `mapstructure:"mock"`
 
+	NetworkID        string `mapstructure:"network_id"`
 	ProjectID        string `mapstructure:"project_id"`
 	Region           string `mapstructure:"region"`
 	Token            string `mapstructure:"token"`
@@ -33,12 +34,14 @@ type Config struct {
 	MachineType      string `mapstructure:"machine_type"`
 	ImageID          string `mapstructure:"image_id"`
 	BootVolumeSizeGB int64  `mapstructure:"boot_volume_size"`
+	SecurityGroupID  string `mapstructure:"security_group_id"`
 
 	SnapshotName string `mapstructure:"snapshot_name"`
 
 	Comm            communicator.Config `mapstructure:",squash"`
 	UseFloatingIP   bool                `mapstructure:"use_floating_ip"`
 	ReusePublicIPID string              `mapstructure:"reuse_public_ip_id"`
+	SSHKeyPairName  string              `mapstructure:"ssh_keypair_name"`
 }
 
 type Builder struct {
@@ -61,12 +64,16 @@ func (b *Builder) Prepare(raws ...interface{}) ([]string, []string, error) {
 			b.config.Token = env
 		}
 	}
+	if b.config.NetworkID == "" {
+		if env := os.Getenv("STACKIT_NETWORK_ID"); env != "" {
+			b.config.NetworkID = env
+		}
+	}
 
 	var errs *packer.MultiError
 	if errs != nil && len(errs.Errors) > 0 {
 		return nil, nil, errs
 	}
-
 	return nil, nil, nil
 }
 
@@ -78,7 +85,14 @@ func (b *Builder) Run(ctx context.Context, ui packer.Ui, hook packer.Hook) (pack
 			CommConf:            &b.config.Comm,
 			SSHTemporaryKeyPair: b.config.Comm.SSHTemporaryKeyPair,
 		},
+		&StepImportKeypair{
+			Region:      b.config.Region,
+			Token:       b.config.Token,
+			KeypairName: b.config.SSHKeyPairName,
+			Comm:        &b.config.Comm,
+		},
 		&StepCreateServer{
+			NetworkID:        b.config.NetworkID,
 			ProjectID:        b.config.ProjectID,
 			Region:           b.config.Region,
 			Token:            b.config.Token,
@@ -87,14 +101,17 @@ func (b *Builder) Run(ctx context.Context, ui packer.Ui, hook packer.Hook) (pack
 			MachineType:      b.config.MachineType,
 			ImageID:          b.config.ImageID,
 			BootVolumeSizeGB: b.config.BootVolumeSizeGB,
+			SecurityGroupID:  b.config.SecurityGroupID,
 		},
-		/**
-		&StepAllocatePublicIP{
-			Enable:          b.config.UseFloatingIP,
-			ReusePublicIPID: b.config.ReusePublicIPID,
-			ProjectID:       b.config.ProjectID,
-			Region:          b.config.Region,
-			Token:           b.config.Token,
+		&StepCreatePublicIP{
+			ProjectID: b.config.ProjectID,
+			Region:    b.config.Region,
+			Token:     b.config.Token,
+		},
+		&StepAttachPublicIP{
+			ProjectID: b.config.ProjectID,
+			Region:    b.config.Region,
+			Token:     b.config.Token,
 		},
 		&communicator.StepConnect{
 			Config:    &b.config.Comm,
@@ -103,20 +120,21 @@ func (b *Builder) Run(ctx context.Context, ui packer.Ui, hook packer.Hook) (pack
 		},
 		new(commonsteps.StepProvision),
 
-		&commonsteps.StepCleanupTempKeys{
-			Comm: &b.config.Comm,
-		},
-		*/
 		&StepStopServer{
 			ProjectID: b.config.ProjectID,
 			Region:    b.config.Region,
 			Token:     b.config.Token,
 		},
-		&StepSnapshotVolume{
+
+		/**&StepSnapshotVolume{
 			ProjectID:    b.config.ProjectID,
 			Region:       b.config.Region,
 			Token:        b.config.Token,
 			SnapshotName: b.config.SnapshotName,
+		},*/
+
+		&commonsteps.StepCleanupTempKeys{
+			Comm: &b.config.Comm,
 		},
 
 		new(commonsteps.StepProvision),
