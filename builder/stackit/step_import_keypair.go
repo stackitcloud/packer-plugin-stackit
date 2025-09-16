@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: MPL-2.0
 package stackit
 
 import (
@@ -17,7 +16,6 @@ import (
 	"github.com/stackitcloud/stackit-sdk-go/services/iaas"
 )
 
-// Shared state keys
 const (
 	stateKeyKeypairName               = "stackit_keypair_name"
 	stateKeyCommunicatorPublicKey     = "communicator_public_key"
@@ -110,7 +108,7 @@ func (s *StepImportKeypair) findPublicKey(state multistep.StateBag) (string, err
 		}
 	}
 
-	if v, ok := state.GetOk("ssh_key_public"); ok { // häufig verwendeter Keyname
+	if v, ok := state.GetOk("ssh_key_public"); ok {
 		if s, ok2 := v.(string); ok2 && strings.HasPrefix(strings.TrimSpace(s), "ssh-") {
 			return strings.TrimSpace(s), nil
 		}

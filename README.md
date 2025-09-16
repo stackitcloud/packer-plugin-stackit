@@ -98,5 +98,6 @@ This scaffolding template is compatible with Packer >= v1.10.2
 
 Schritte:
 
+go generate ./...  
 make dev
 packer plugins install --path packer-plugin-stackit github.com/stackitcloud/stackit

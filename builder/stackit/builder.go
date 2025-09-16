@@ -23,8 +23,6 @@ const BuilderId = "stackit.builder"
 type Config struct {
 	common.PackerConfig `mapstructure:",squash"`
 
-	MockOption string `mapstructure:"mock"`
-
 	NetworkID        string `mapstructure:"network_id"`
 	ProjectID        string `mapstructure:"project_id"`
 	Region           string `mapstructure:"region"`
@@ -136,8 +134,20 @@ func (b *Builder) Run(ctx context.Context, ui packer.Ui, hook packer.Hook) (pack
 		&commonsteps.StepCleanupTempKeys{
 			Comm: &b.config.Comm,
 		},
-
-		new(commonsteps.StepProvision),
+		&StepDeleteServer{
+			ProjectID: b.config.ProjectID,
+			Region:    b.config.Region,
+			Token:     b.config.Token,
+		},
+		&StepDeletePublicIP{
+			ProjectID: b.config.ProjectID,
+			Region:    b.config.Region,
+			Token:     b.config.Token,
+		},
+		&StepDeleteKeypair{
+			Region: b.config.Region,
+			Token:  b.config.Token,
+		},
 	)
 
 	state := new(multistep.BasicStateBag)
