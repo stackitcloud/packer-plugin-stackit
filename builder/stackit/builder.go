@@ -123,7 +123,7 @@ func (b *Builder) Run(ctx context.Context, ui packer.Ui, hook packer.Hook) (pack
 			Region:    b.config.Region,
 			Token:     b.config.Token,
 		},
-
+		&StepCreateImageMock{},
 		/**&StepSnapshotVolume{
 			ProjectID:    b.config.ProjectID,
 			Region:       b.config.Region,

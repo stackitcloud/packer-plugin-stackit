@@ -39,7 +39,6 @@ source "stackit" "demo" {
 }
 
 build {
-  name    = "packer"
   sources = ["source.stackit.demo"]
 
   provisioner "file" {

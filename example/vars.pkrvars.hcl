@@ -1,7 +1,7 @@
 network_id        = "8dd61b49-93f9-45b0-9e10-c5dfbf9fb438"
 project_id        = "b6919590-2081-4f5b-81ed-2d8eef06db82"
 region            = "eu01"
-server_name       = "provisioning-test"
+server_name       = "provisioning-demo"
 token             = "token"
 availability_zone = "eu01-1"
 machine_type      = "g1.1"

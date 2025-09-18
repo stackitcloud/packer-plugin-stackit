@@ -77,7 +77,8 @@ func (s *StepCreateServer) Run(ctx context.Context, state multistep.StateBag) mu
 			},
 		},
 		BootVolume: &iaas.CreateServerPayloadBootVolume{
-			Size: utils.Ptr(s.BootVolumeSizeGB),
+			Size:                utils.Ptr(s.BootVolumeSizeGB),
+			DeleteOnTermination: utils.Ptr(true),
 			Source: &iaas.BootVolumeSource{
 				Id:   utils.Ptr(s.ImageID),
 				Type: utils.Ptr("image"),
