@@ -1,4 +1,3 @@
-// builder/stackit/step_stop_server.go
 package stackit
 
 import (
@@ -6,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/hashicorp/packer-plugin-sdk/multistep"
-	"github.com/hashicorp/packer-plugin-sdk/packer"
+	"github.com/stackitcloud/packer-plugin-stackit/builder/logger"
 	"github.com/stackitcloud/stackit-sdk-go/core/config"
 	"github.com/stackitcloud/stackit-sdk-go/services/iaas"
 	"github.com/stackitcloud/stackit-sdk-go/services/iaas/wait"
@@ -19,7 +18,7 @@ type StepStopServer struct {
 }
 
 func (s *StepStopServer) Run(ctx context.Context, state multistep.StateBag) multistep.StepAction {
-	ui := state.Get("ui").(packer.Ui)
+	ui := logger.Init(state, "[StepStopServer] [Run] ")
 	serverID, _ := state.Get("server_id").(string)
 
 	cli, err := iaas.NewAPIClient(config.WithRegion(s.Region), config.WithToken(s.Token))
@@ -44,4 +43,6 @@ func (s *StepStopServer) Run(ctx context.Context, state multistep.StateBag) mult
 	return multistep.ActionContinue
 }
 
-func (s *StepStopServer) Cleanup(state multistep.StateBag) {}
+func (s *StepStopServer) Cleanup(state multistep.StateBag) {
+	// Not needed
+}

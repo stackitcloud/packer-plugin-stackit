@@ -6,23 +6,23 @@ import (
 	"time"
 
 	"github.com/hashicorp/packer-plugin-sdk/multistep"
-	"github.com/hashicorp/packer-plugin-sdk/packer"
+	"github.com/stackitcloud/packer-plugin-stackit/builder/logger"
 )
 
 type StepCreateImageMock struct{}
 
 func (s *StepCreateImageMock) Run(ctx context.Context, state multistep.StateBag) multistep.StepAction {
-	ui := state.Get("ui").(packer.Ui)
+	ui := logger.Init(state, "[StepCreateImage] [Mock] [Run] ")
 
-	ui.Say("Create image (mock)")
+	ui.Say("Creating image")
 
 	// TODO: Add api call for image creation
 	imageID := fakeImageID()
 
-	ui.Message("Create image status=queued (mock)")
+	ui.Message("Creating image status=queued")
 	sleepOrCancel(ctx, 800*time.Millisecond)
 
-	ui.Say("Create image ACTIVE (mock)")
+	ui.Say("Image created")
 	ui.Message(fmt.Sprintf("final image_id=%s", imageID))
 	state.Put("image_id", imageID)
 

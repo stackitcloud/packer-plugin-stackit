@@ -1,103 +1,119 @@
-# Packer Plugin Scaffolding
+# Packer Plugin – STACKIT
 
-This repository is a template for a Packer multi-component plugin. It is intended as a starting point for creating Packer plugins, containing:
+This repository contains the **STACKIT Packer plugin**, originally bootstrapped from the [HashiCorp Packer Plugin Scaffolding](https://github.com/hashicorp/packer-plugin-scaffolding).  
+It enables building and provisioning servers on **STACKIT IaaS** (similar to the OpenStack builder) and creating reusable images.
 
-- A builder ([builder/scaffolding](builder/scaffolding))
-- A provisioner ([provisioner/scaffolding](provisioner/scaffolding))
-- A post-processor ([post-processor/scaffolding](post-processor/scaffolding))
-- A data source ([datasource/scaffolding](datasource/scaffolding))
-- Docs ([docs](docs))
-- A working example ([example](example))
+---
 
-These folders contain boilerplate code that you will need to edit to create your own Packer multi-component plugin.
-A full guide to creating Packer plugins can be found at [Extending Packer](https://www.packer.io/docs/plugins/creation).
+## Features
 
-In this repository you will also find a pre-defined GitHub Action configuration for the release workflow
-(`.goreleaser.yml` and `.github/workflows/release.yml`). The release workflow configuration makes sure the GitHub
-release artifacts are created with the correct binaries and naming conventions.
+- **Builder**: `stackit`
+  - Creates a STACKIT server
+  - Imports and attaches SSH keypairs
+  - Allocates and attaches a Public IP
+  - Supports provisioning via Packer communicators (e.g. `ssh`, `shell`)
+  - Creates an image from the server
+  - Cleans up all temporary resources (server, IP, keypair)
 
-Please see the [GitHub template repository documentation](https://docs.github.com/en/free-pro-team@latest/github/creating-cloning-and-archiving-repositories/creating-a-repository-from-a-template)
-for how to create a new repository from this template on GitHub.
+---
 
-## Packer plugin projects
+## Requirements
 
-Here's a non exaustive list of Packer plugins that you can checkout:
+- [Go](https://golang.org/doc/install) ≥ **1.20**
+- [Packer](https://developer.hashicorp.com/packer) ≥ **1.10**
+- [packer-plugin-sdk](https://github.com/hashicorp/packer-plugin-sdk) ≥ **0.5.2**
 
-- [github.com/hashicorp/packer-plugin-docker](https://github.com/hashicorp/packer-plugin-docker)
-- [github.com/exoscale/packer-plugin-exoscale](https://github.com/exoscale/packer-plugin-exoscale)
-- [github.com/sylviamoss/packer-plugin-comment](https://github.com/sylviamoss/packer-plugin-comment)
-- [github.com/hashicorp/packer-plugin-hashicups](https://github.com/hashicorp/packer-plugin-hashicups)
+---
 
-Looking at their code will give you good examples.
+## Build from Source
 
-## Build from source
+Clone the repository and run:
 
-1. Clone this GitHub repository locally.
-
-2. Run this command from the root directory:
-
-```shell
-go build -ldflags="-X github.com/hashicorp/packer-plugin-scaffolding/version.VersionPrerelease=dev" -o packer-plugin-scaffolding
+```bash
+go generate ./...
+make dev
 ```
 
-3. After you successfully compile, the `packer-plugin-scaffolding` plugin binary file is in the root directory.
+This will build the plugin binary:
 
-4. To install the compiled plugin, run the following command
+- On Linux/macOS → `packer-plugin-stackit`
+- On Windows → `packer-plugin-stackit.exe`
 
-```shell
-packer plugins install --path packer-plugin-scaffolding github.com/hashicorp/scaffolding
+---
+
+## Install the Plugin
+
+After building, install the binary into Packer’s plugin directory:
+
+```bash
+packer plugins install --path ./packer-plugin-stackit github.com/stackitcloud/stackit
 ```
 
-### Build on \*nix systems
+Alternatively, you can copy it manually:
 
-Unix like systems with the make, sed, and grep commands installed can use the `make dev` to execute the build from source steps.
-
-### Build on Windows Powershell
-
-The preferred solution for building on Windows are steps 2-4 listed above.
-If you would prefer to script the building process you can use the following as a guide
-
-```powershell
-$MODULE_NAME = (Get-Content go.mod | Where-Object { $_ -match "^module"  }) -replace 'module ',''
-$FQN = $MODULE_NAME -replace 'packer-plugin-',''
-go build -ldflags="-X $MODULE_NAME/version.VersionPrerelease=dev" -o packer-plugin-scaffolding.exe
-packer plugins install --path packer-plugin-scaffolding.exe $FQN
+```bash
+export PACKER_PLUGIN_PATH="$HOME/.config/packer/plugins"
+mkdir -p "$PACKER_PLUGIN_PATH/github.com/stackitcloud/stackit/packer-plugin-stackit"
+cp ./packer-plugin-stackit "$PACKER_PLUGIN_PATH/github.com/stackitcloud/stackit/packer-plugin-stackit/"
 ```
+
+👉 Note: there is no `packer plugins list` command — you can simply try `packer init` or `packer build` to confirm that the plugin is loaded correctly.
+
+---
+
+## Example Build
+
+An example template is provided in the `example/` folder.
+
+1. Change into the example directory:
+
+```bash
+cd example
+```
+
+2. Initialize the plugins:
+
+```bash
+packer init .
+```
+
+3. Validate the template:
+
+```bash
+packer validate -var-file=vars.pkrvars.hcl .
+```
+
+4. Run the build:
+
+```bash
+packer build -var-file=vars.pkrvars.hcl .
+```
+
+---
+
+### Typical Build Flow
+
+- Generate and import temporary SSH keypair
+- Create STACKIT server
+- Attach public IP and connect via SSH
+- Run provisioners (e.g. `apt-get update`, install packages, copy files)
+- Create an image from the server
+- Cleanup: delete server, public IP, and temporary keypair
+
+---
 
 ## Running Acceptance Tests
 
-Make sure to install the plugin locally using the steps in [Build from source](#build-from-source).
+Once installed locally, run:
 
-Once everything needed is set up, run:
-
-```
+```bash
 PACKER_ACC=1 go test -count 1 -v ./... -timeout=120m
 ```
 
-This will run the acceptance tests for all plugins in this set.
+---
 
-## Registering Plugin as Packer Integration
+## Next Steps
 
-Partner and community plugins can be hard to find if a user doesn't know what
-they are looking for. To assist with plugin discovery Packer offers an integration
-portal at https://developer.hashicorp.com/packer/integrations to list known integrations
-that work with the latest release of Packer.
-
-Registering a plugin as an integration requires [metadata configuration](./metadata.hcl) within the plugin
-repository and approval by the Packer team. To initiate the process of registering your
-plugin as a Packer integration refer to the [Developing Plugins](https://developer.hashicorp.com/packer/docs/plugins/creation#registering-plugins) page.
-
-# Requirements
-
-- [packer-plugin-sdk](https://github.com/hashicorp/packer-plugin-sdk) >= v0.5.2
-- [Go](https://golang.org/doc/install) >= 1.20
-
-## Packer Compatibility
-
-This scaffolding template is compatible with Packer >= v1.10.2
-
-Schritte:
-
-go generate ./...  
-make dev
-packer plugins install --path packer-plugin-stackit github.com/stackitcloud/stackit
+- Extend the builder with more options (flavors, volumes, security groups, etc.)
+- Add provisioners or post-processors if needed
+- Register the plugin on the [Packer integrations portal](https://developer.hashicorp.com/packer/integrations)

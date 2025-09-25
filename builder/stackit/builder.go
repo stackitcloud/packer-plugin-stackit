@@ -124,29 +124,8 @@ func (b *Builder) Run(ctx context.Context, ui packer.Ui, hook packer.Hook) (pack
 			Token:     b.config.Token,
 		},
 		&StepCreateImageMock{},
-		/**&StepSnapshotVolume{
-			ProjectID:    b.config.ProjectID,
-			Region:       b.config.Region,
-			Token:        b.config.Token,
-			SnapshotName: b.config.SnapshotName,
-		},*/
-
 		&commonsteps.StepCleanupTempKeys{
 			Comm: &b.config.Comm,
-		},
-		&StepDeleteServer{
-			ProjectID: b.config.ProjectID,
-			Region:    b.config.Region,
-			Token:     b.config.Token,
-		},
-		&StepDeletePublicIP{
-			ProjectID: b.config.ProjectID,
-			Region:    b.config.Region,
-			Token:     b.config.Token,
-		},
-		&StepDeleteKeypair{
-			Region: b.config.Region,
-			Token:  b.config.Token,
 		},
 	)
 

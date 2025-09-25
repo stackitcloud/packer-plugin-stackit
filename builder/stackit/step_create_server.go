@@ -1,14 +1,15 @@
-// builder/stackit/step_create_server.go
 package stackit
 
 import (
 	"context"
 	"fmt"
+	"net/http"
 
 	"github.com/hashicorp/packer-plugin-sdk/multistep"
-	"github.com/hashicorp/packer-plugin-sdk/packer"
 
+	"github.com/stackitcloud/packer-plugin-stackit/builder/logger"
 	"github.com/stackitcloud/stackit-sdk-go/core/config"
+	"github.com/stackitcloud/stackit-sdk-go/core/runtime"
 	"github.com/stackitcloud/stackit-sdk-go/core/utils"
 	"github.com/stackitcloud/stackit-sdk-go/services/iaas"
 	"github.com/stackitcloud/stackit-sdk-go/services/iaas/wait"
@@ -37,16 +38,15 @@ const (
 )
 
 func (s *StepCreateServer) Run(ctx context.Context, state multistep.StateBag) multistep.StepAction {
-	ui := state.Get("ui").(packer.Ui)
-
-	ui.Say("Creating STACKIT server…")
+	ui := logger.Init(state, "[StepCreateServer] [Run] ")
+	ui.Say("Creating server…")
 
 	iaasClient, err := iaas.NewAPIClient(
 		config.WithRegion(s.Region),
 		config.WithToken(s.Token),
 	)
 	if err != nil {
-		err = fmt.Errorf("[iaas API] creating client: %w", err)
+		err = fmt.Errorf("[IaaS API] creating client: %w", err)
 		state.Put("error", err)
 		ui.Error(err.Error())
 		return multistep.ActionHalt
@@ -61,7 +61,7 @@ func (s *StepCreateServer) Run(ctx context.Context, state multistep.StateBag) mu
 	}
 
 	if s.NetworkID == "" || len(s.NetworkID) < 36 {
-		err := fmt.Errorf("network_id is empty/invalid; bitte gültige Netzwerk-UUID setzen")
+		err := fmt.Errorf("network_id is empty/invalid. Please use a valid Network ID")
 		state.Put("error", err)
 		ui.Error(err.Error())
 		return multistep.ActionHalt
@@ -95,13 +95,13 @@ func (s *StepCreateServer) Run(ctx context.Context, state multistep.StateBag) mu
 	server, err := iaasClient.CreateServer(ctx, s.ProjectID).
 		CreateServerPayload(payload).Execute()
 	if err != nil {
-		err = fmt.Errorf("[iaas API] CreateServer: %w", err)
+		err = fmt.Errorf("[IaaS API] Create server: %w", err)
 		state.Put("error", err)
 		ui.Error(err.Error())
 		return multistep.ActionHalt
 	}
 	if server == nil || server.Id == nil || *server.Id == "" {
-		err = fmt.Errorf("[iaas API] CreateServer returned nil/empty ID")
+		err = fmt.Errorf("[IaaS API] Create server returned nil/empty ID")
 		state.Put("error", err)
 		ui.Error(err.Error())
 		return multistep.ActionHalt
@@ -110,7 +110,7 @@ func (s *StepCreateServer) Run(ctx context.Context, state multistep.StateBag) mu
 
 	server, err = wait.CreateServerWaitHandler(ctx, iaasClient, s.ProjectID, *server.Id).WaitWithContext(ctx)
 	if err != nil {
-		err = fmt.Errorf("[iaas API] wait create: %w", err)
+		err = fmt.Errorf("[IaaS API] wait create: %w", err)
 		state.Put("error", err)
 		ui.Error(err.Error())
 		return multistep.ActionHalt
@@ -121,9 +121,46 @@ func (s *StepCreateServer) Run(ctx context.Context, state multistep.StateBag) mu
 	}
 
 	state.Put("server_id", *server.Id)
-	ui.Say("STACKIT server created and ready")
+	ui.Say("Server created and ready")
 	return multistep.ActionContinue
 }
 
 func (s *StepCreateServer) Cleanup(state multistep.StateBag) {
+	ui := logger.Init(state, "[StepCreateServer] [Cleanup] ")
+
+	serverID, _ := state.Get(stateKeyServerID).(string)
+	if serverID == "" {
+		ui.Message("Nothing to do - no server_id")
+		return
+	}
+
+	cli, err := iaas.NewAPIClient(
+		config.WithRegion(s.Region),
+		config.WithToken(s.Token),
+	)
+	if err != nil {
+		ui.Message("Cannot create client: " + err.Error())
+		return
+	}
+
+	ui.Say("Deleting server " + serverID + " …")
+
+	var httpResp *http.Response
+	ctxWithResp := runtime.WithCaptureHTTPResponse(context.Background(), &httpResp)
+
+	if err := cli.DeleteServer(ctxWithResp, s.ProjectID, serverID).Execute(); err != nil {
+		ui.Message("create-server: " + err.Error())
+		return
+	}
+
+	if httpResp != nil {
+		if reqID := firstHeader(httpResp.Header, wait.XRequestIDHeader); reqID != "" {
+			if _, err := wait.ProjectRequestWaitHandler(context.Background(), cli, s.ProjectID, reqID).
+				WaitWithContext(context.Background()); err != nil {
+				ui.Message("create-server wait: " + err.Error())
+			}
+		}
+	}
+
+	ui.Say("Server deleted.")
 }

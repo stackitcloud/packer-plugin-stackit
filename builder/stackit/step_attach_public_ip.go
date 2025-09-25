@@ -7,8 +7,8 @@ import (
 	"net/http"
 
 	"github.com/hashicorp/packer-plugin-sdk/multistep"
-	"github.com/hashicorp/packer-plugin-sdk/packer"
 
+	"github.com/stackitcloud/packer-plugin-stackit/builder/logger"
 	"github.com/stackitcloud/stackit-sdk-go/core/config"
 	"github.com/stackitcloud/stackit-sdk-go/core/runtime"
 	"github.com/stackitcloud/stackit-sdk-go/services/iaas"
@@ -22,7 +22,7 @@ type StepAttachPublicIP struct {
 }
 
 func (s *StepAttachPublicIP) Run(ctx context.Context, state multistep.StateBag) multistep.StepAction {
-	ui := state.Get("ui").(packer.Ui)
+	ui := logger.Init(state, "[StepAttachPublicIP] [Run] ")
 
 	serverID, _ := state.Get(stateKeyServerID).(string)
 	publicIPID, _ := state.Get(stateKeyPublicIPID).(string)
@@ -38,7 +38,7 @@ func (s *StepAttachPublicIP) Run(ctx context.Context, state multistep.StateBag) 
 		config.WithToken(s.Token),
 	)
 	if err != nil {
-		err = fmt.Errorf("[iaas API] creating client: %w", err)
+		err = fmt.Errorf("[IaaS API] creating client: %w", err)
 		state.Put("error", err)
 		ui.Error(err.Error())
 		return multistep.ActionHalt
@@ -47,14 +47,10 @@ func (s *StepAttachPublicIP) Run(ctx context.Context, state multistep.StateBag) 
 	ui.Say(fmt.Sprintf("Querying NICs via ListServerNics for server %q …", serverID))
 	nicList, lerr := cli.ListServerNics(ctx, s.ProjectID, serverID).Execute()
 	if lerr != nil {
-		err := fmt.Errorf("[iaas API] ListServerNics: %w", lerr)
+		err := fmt.Errorf("[IaaS API] ListServerNics: %w", lerr)
 		state.Put("error", err)
 		ui.Error(err.Error())
 		return multistep.ActionHalt
-	}
-
-	if b, mErr := json.MarshalIndent(nicList, "", "  "); mErr == nil {
-		ui.Message("[DEBUG] ListServerNics response:\n" + string(b))
 	}
 
 	if nicList == nil || nicList.Items == nil || len(*nicList.Items) == 0 {
@@ -85,7 +81,7 @@ func (s *StepAttachPublicIP) Run(ctx context.Context, state multistep.StateBag) 
 	ctxWithResp := runtime.WithCaptureHTTPResponse(ctx, &httpResp)
 
 	if err := cli.AddPublicIpToServer(ctxWithResp, s.ProjectID, serverID, publicIPID).Execute(); err != nil {
-		err = fmt.Errorf("[iaas API] AddPublicIpToServer: %w", err)
+		err = fmt.Errorf("[IaaS API] AddPublicIpToServer: %w", err)
 		state.Put("error", err)
 		ui.Error(err.Error())
 		return multistep.ActionHalt
@@ -95,7 +91,7 @@ func (s *StepAttachPublicIP) Run(ctx context.Context, state multistep.StateBag) 
 		if reqID := firstHeader(httpResp.Header, wait.XRequestIDHeader); reqID != "" {
 			if _, err := wait.ProjectRequestWaitHandler(context.Background(), cli, s.ProjectID, reqID).
 				WaitWithContext(context.Background()); err != nil {
-				err = fmt.Errorf("[iaas API] wait attach public ip: %w", err)
+				err = fmt.Errorf("[IaaS API] wait attach public ip: %w", err)
 				state.Put("error", err)
 				ui.Error(err.Error())
 				return multistep.ActionHalt

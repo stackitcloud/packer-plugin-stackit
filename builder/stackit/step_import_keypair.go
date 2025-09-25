@@ -10,8 +10,8 @@ import (
 
 	"github.com/hashicorp/packer-plugin-sdk/communicator"
 	"github.com/hashicorp/packer-plugin-sdk/multistep"
-	"github.com/hashicorp/packer-plugin-sdk/packer"
 
+	"github.com/stackitcloud/packer-plugin-stackit/builder/logger"
 	"github.com/stackitcloud/stackit-sdk-go/core/config"
 	"github.com/stackitcloud/stackit-sdk-go/services/iaas"
 )
@@ -32,7 +32,7 @@ type StepImportKeypair struct {
 }
 
 func (s *StepImportKeypair) Run(ctx context.Context, state multistep.StateBag) multistep.StepAction {
-	ui := state.Get("ui").(packer.Ui)
+	ui := logger.Init(state, "[StepImportKeypair] [Run] ")
 
 	pubKey, err := s.findPublicKey(state)
 	if err != nil || pubKey == "" {
@@ -46,14 +46,14 @@ func (s *StepImportKeypair) Run(ctx context.Context, state multistep.StateBag) m
 		name = fmt.Sprintf("packer-%d", time.Now().UnixNano())
 	}
 
-	ui.Say(fmt.Sprintf("Importing STACKIT SSH keypair %q …", name))
+	ui.Say(fmt.Sprintf("Importing stackit ssh keypair %q …", name))
 
 	cli, cerr := iaas.NewAPIClient(
 		config.WithRegion(s.Region),
 		config.WithToken(s.Token),
 	)
 	if cerr != nil {
-		err = fmt.Errorf("[iaas API] creating client: %w", cerr)
+		err = fmt.Errorf("[IaaS API] Creating client: %w", cerr)
 		state.Put("error", err)
 		ui.Error(err.Error())
 		return multistep.ActionHalt
@@ -70,18 +70,43 @@ func (s *StepImportKeypair) Run(ctx context.Context, state multistep.StateBag) m
 		CreateKeyPairPayload(*payload).
 		Execute()
 	if err != nil {
-		err = fmt.Errorf("[iaas API] CreateKeyPair(%s): %w", name, err)
+		err = fmt.Errorf("[Iaas API] Create KeyPair(%s): %w", name, err)
 		state.Put("error", err)
 		ui.Error(err.Error())
 		return multistep.ActionHalt
 	}
 
 	state.Put(stateKeyKeypairName, name)
-	ui.Message(fmt.Sprintf("STACKIT keypair imported: %s", name))
+	ui.Message(fmt.Sprintf("Keypair imported: %s", name))
 	return multistep.ActionContinue
 }
 
 func (s *StepImportKeypair) Cleanup(state multistep.StateBag) {
+	ui := logger.Init(state, "[StepImportKeypair] [Cleanup] ")
+
+	name, _ := state.Get(stateKeyKeypairName).(string)
+	if name == "" {
+		ui.Message("import-keypair: nothing to do - no keypair name")
+		return
+	}
+
+	cli, err := iaas.NewAPIClient(
+		config.WithRegion(s.Region),
+		config.WithToken(s.Token),
+	)
+	if err != nil {
+		ui.Message("import-keypair: cannot create client: " + err.Error())
+		return
+	}
+
+	ui.Say("Deleting keypair " + name + " …")
+
+	if err := cli.DeleteKeyPair(context.Background(), name).Execute(); err != nil {
+		ui.Message("import-keypair: " + err.Error())
+		return
+	}
+
+	ui.Say("Keypair deleted.")
 }
 
 func (s *StepImportKeypair) findPublicKey(state multistep.StateBag) (string, error) {
