@@ -30,7 +30,6 @@ type StepCreateServer struct {
 
 const (
 	stateKeyServerID         = "server_id"
-	stateKeyBootVolumeID     = "boot_volume_id"
 	stateKeyPrimaryNICID     = "primary_nic_id"
 	stateKeyPrimaryNetworkID = "primary_network_id"
 	stateKeyPublicIPAddr     = "public_ip"

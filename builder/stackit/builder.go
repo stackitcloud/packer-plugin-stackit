@@ -34,12 +34,10 @@ type Config struct {
 	BootVolumeSizeGB int64  `mapstructure:"boot_volume_size"`
 	SecurityGroupID  string `mapstructure:"security_group_id"`
 
-	SnapshotName string `mapstructure:"snapshot_name"`
-
 	Comm            communicator.Config `mapstructure:",squash"`
 	UseFloatingIP   bool                `mapstructure:"use_floating_ip"`
 	ReusePublicIPID string              `mapstructure:"reuse_public_ip_id"`
-	SSHKeyPairName  string              `mapstructure:"ssh_keypair_name"`
+	KeyPairName     string              `mapstructure:"keypair_name"`
 }
 
 type Builder struct {
@@ -86,7 +84,7 @@ func (b *Builder) Run(ctx context.Context, ui packer.Ui, hook packer.Hook) (pack
 		&StepImportKeypair{
 			Region:      b.config.Region,
 			Token:       b.config.Token,
-			KeypairName: b.config.SSHKeyPairName,
+			KeypairName: b.config.KeyPairName,
 			Comm:        &b.config.Comm,
 		},
 		&StepCreateServer{

@@ -16,7 +16,6 @@ variable "availability_zone" { type = string }
 variable "machine_type" { type = string }
 variable "image_id" { type = string }
 variable "boot_volume_size" { type = number }
-variable "snapshot_name" { type = string }
 variable "security_group_id" { type = string }
 
 source "stackit" "demo" {
@@ -29,7 +28,6 @@ source "stackit" "demo" {
   machine_type      = var.machine_type
   image_id          = var.image_id
   boot_volume_size  = var.boot_volume_size
-  snapshot_name     = var.snapshot_name
   security_group_id = var.security_group_id
 
   communicator = "ssh"

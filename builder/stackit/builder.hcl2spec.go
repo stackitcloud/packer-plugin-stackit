@@ -28,7 +28,6 @@ type FlatConfig struct {
 	ImageID                   *string           `mapstructure:"image_id" cty:"image_id" hcl:"image_id"`
 	BootVolumeSizeGB          *int64            `mapstructure:"boot_volume_size" cty:"boot_volume_size" hcl:"boot_volume_size"`
 	SecurityGroupID           *string           `mapstructure:"security_group_id" cty:"security_group_id" hcl:"security_group_id"`
-	SnapshotName              *string           `mapstructure:"snapshot_name" cty:"snapshot_name" hcl:"snapshot_name"`
 	Type                      *string           `mapstructure:"communicator" cty:"communicator" hcl:"communicator"`
 	PauseBeforeConnect        *string           `mapstructure:"pause_before_connecting" cty:"pause_before_connecting" hcl:"pause_before_connecting"`
 	SSHHost                   *string           `mapstructure:"ssh_host" cty:"ssh_host" hcl:"ssh_host"`
@@ -80,6 +79,7 @@ type FlatConfig struct {
 	WinRMUseNTLM              *bool             `mapstructure:"winrm_use_ntlm" cty:"winrm_use_ntlm" hcl:"winrm_use_ntlm"`
 	UseFloatingIP             *bool             `mapstructure:"use_floating_ip" cty:"use_floating_ip" hcl:"use_floating_ip"`
 	ReusePublicIPID           *string           `mapstructure:"reuse_public_ip_id" cty:"reuse_public_ip_id" hcl:"reuse_public_ip_id"`
+	KeyPairName               *string           `mapstructure:"keypair_name" cty:"keypair_name" hcl:"keypair_name"`
 }
 
 // FlatMapstructure returns a new FlatConfig.
@@ -112,7 +112,6 @@ func (*FlatConfig) HCL2Spec() map[string]hcldec.Spec {
 		"image_id":                     &hcldec.AttrSpec{Name: "image_id", Type: cty.String, Required: false},
 		"boot_volume_size":             &hcldec.AttrSpec{Name: "boot_volume_size", Type: cty.Number, Required: false},
 		"security_group_id":            &hcldec.AttrSpec{Name: "security_group_id", Type: cty.String, Required: false},
-		"snapshot_name":                &hcldec.AttrSpec{Name: "snapshot_name", Type: cty.String, Required: false},
 		"communicator":                 &hcldec.AttrSpec{Name: "communicator", Type: cty.String, Required: false},
 		"pause_before_connecting":      &hcldec.AttrSpec{Name: "pause_before_connecting", Type: cty.String, Required: false},
 		"ssh_host":                     &hcldec.AttrSpec{Name: "ssh_host", Type: cty.String, Required: false},
@@ -164,6 +163,7 @@ func (*FlatConfig) HCL2Spec() map[string]hcldec.Spec {
 		"winrm_use_ntlm":               &hcldec.AttrSpec{Name: "winrm_use_ntlm", Type: cty.Bool, Required: false},
 		"use_floating_ip":              &hcldec.AttrSpec{Name: "use_floating_ip", Type: cty.Bool, Required: false},
 		"reuse_public_ip_id":           &hcldec.AttrSpec{Name: "reuse_public_ip_id", Type: cty.String, Required: false},
+		"keypair_name":                 &hcldec.AttrSpec{Name: "keypair_name", Type: cty.String, Required: false},
 	}
 	return s
 }

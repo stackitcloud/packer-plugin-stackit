@@ -17,10 +17,7 @@ import (
 )
 
 const (
-	stateKeyKeypairName               = "stackit_keypair_name"
-	stateKeyCommunicatorPublicKey     = "communicator_public_key"
-	stateKeyCommunicatorPrivatePEM    = "communicator_private_key_pem"
-	stateKeyCommunicatorPrivateSigner = "communicator_private_key"
+	stateKeyKeypairName = "stackit_keypair_name"
 )
 
 type StepImportKeypair struct {
