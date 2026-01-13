@@ -8,6 +8,7 @@ package stackit
 import (
 	"context"
 	"os"
+	"time"
 
 	"github.com/hashicorp/hcl/v2/hcldec"
 	"github.com/hashicorp/packer-plugin-sdk/common"
@@ -121,7 +122,31 @@ func (b *Builder) Run(ctx context.Context, ui packer.Ui, hook packer.Hook) (pack
 			Region:    b.config.Region,
 			Token:     b.config.Token,
 		},
-		&StepCreateImageMock{},
+
+		&StepDeleteServer{
+			ProjectID: b.config.ProjectID,
+			Region:    b.config.Region,
+			Token:     b.config.Token,
+		},
+
+		&StepCreateImage{
+			ProjectID: b.config.ProjectID,
+			Region:    b.config.Region,
+			Token:     b.config.Token,
+		},
+
+		&StepTestCreateServerFromImage{
+			ProjectID: b.config.ProjectID,
+			Region:    b.config.Region,
+			Token:     b.config.Token,
+
+			NetworkID:        b.config.NetworkID,
+			AvailabilityZone: b.config.AvailabilityZone,
+			MachineType:      b.config.MachineType,
+
+			BootVolumeSizeGB: 10,
+			SmokeWait:        10 * time.Second,
+		},
 		&commonsteps.StepCleanupTempKeys{
 			Comm: &b.config.Comm,
 		},
@@ -142,9 +167,11 @@ func (b *Builder) Run(ctx context.Context, ui packer.Ui, hook packer.Hook) (pack
 		return nil, err.(error)
 	}
 
+	imageID, _ := state.Get("image_id").(string)
 	serverID, _ := state.Get("server_id").(string)
 	artifact := &Artifact{
 		StateData: map[string]interface{}{
+			"image_id":  imageID,
 			"server_id": serverID,
 		},
 	}
