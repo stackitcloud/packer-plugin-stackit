@@ -10,7 +10,7 @@ It enables building and provisioning servers on **STACKIT IaaS** (similar to the
   - Imports and attaches SSH keypairs
   - Allocates and attaches a Public IP
   - Supports provisioning via Packer communicators (e.g. `ssh`, `shell`)
-  - (Only Mocked) Creates an image from the server
+  - Creates an image from the server
   - Cleans up all temporary resources (server, IP, keypair)
 
 ## Requirements
