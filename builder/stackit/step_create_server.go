@@ -41,7 +41,6 @@ func (s *StepCreateServer) Run(ctx context.Context, state multistep.StateBag) mu
 	ui.Say("Creating server…")
 
 	iaasClient, err := iaas.NewAPIClient(
-		config.WithRegion(s.Region),
 		config.WithToken(s.Token),
 	)
 	if err != nil {
@@ -70,14 +69,14 @@ func (s *StepCreateServer) Run(ctx context.Context, state multistep.StateBag) mu
 		Name:             utils.Ptr(s.ServerName),
 		AvailabilityZone: utils.Ptr(s.AvailabilityZone),
 		MachineType:      utils.Ptr(s.MachineType),
-		Networking: &iaas.CreateServerPayloadNetworking{
+		Networking: &iaas.CreateServerPayloadGetNetworkingArgType{
 			CreateServerNetworking: &iaas.CreateServerNetworking{
 				NetworkId: utils.Ptr(s.NetworkID),
 			},
 		},
-		BootVolume: &iaas.CreateServerPayloadBootVolume{
+		BootVolume: &iaas.CreateServerPayloadGetBootVolumeArgType{
 			Size:                utils.Ptr(s.BootVolumeSizeGB),
-			DeleteOnTermination: utils.Ptr(true),
+			DeleteOnTermination: utils.Ptr(false),
 			Source: &iaas.BootVolumeSource{
 				Id:   utils.Ptr(s.ImageID),
 				Type: utils.Ptr("image"),
@@ -91,7 +90,7 @@ func (s *StepCreateServer) Run(ctx context.Context, state multistep.StateBag) mu
 		payload.SecurityGroups = &sg
 	}
 
-	server, err := iaasClient.CreateServer(ctx, s.ProjectID).
+	server, err := iaasClient.CreateServer(ctx, s.ProjectID, s.Region).
 		CreateServerPayload(payload).Execute()
 	if err != nil {
 		err = fmt.Errorf("[IaaS API] Create server: %w", err)
@@ -107,7 +106,7 @@ func (s *StepCreateServer) Run(ctx context.Context, state multistep.StateBag) mu
 	}
 	ui.Message(fmt.Sprintf("server id: %s", *server.Id))
 
-	server, err = wait.CreateServerWaitHandler(ctx, iaasClient, s.ProjectID, *server.Id).WaitWithContext(ctx)
+	server, err = wait.CreateServerWaitHandler(ctx, iaasClient, s.ProjectID, s.Region, *server.Id).WaitWithContext(ctx)
 	if err != nil {
 		err = fmt.Errorf("[IaaS API] wait create: %w", err)
 		state.Put("error", err)
@@ -134,7 +133,6 @@ func (s *StepCreateServer) Cleanup(state multistep.StateBag) {
 	}
 
 	cli, err := iaas.NewAPIClient(
-		config.WithRegion(s.Region),
 		config.WithToken(s.Token),
 	)
 	if err != nil {
@@ -147,14 +145,14 @@ func (s *StepCreateServer) Cleanup(state multistep.StateBag) {
 	var httpResp *http.Response
 	ctxWithResp := runtime.WithCaptureHTTPResponse(context.Background(), &httpResp)
 
-	if err := cli.DeleteServer(ctxWithResp, s.ProjectID, serverID).Execute(); err != nil {
+	if err := cli.DeleteServer(ctxWithResp, s.ProjectID, s.Region, serverID).Execute(); err != nil {
 		ui.Message("create-server: " + err.Error())
 		return
 	}
 
 	if httpResp != nil {
 		if reqID := firstHeader(httpResp.Header, wait.XRequestIDHeader); reqID != "" {
-			if _, err := wait.ProjectRequestWaitHandler(context.Background(), cli, s.ProjectID, reqID).
+			if _, err := wait.ProjectRequestWaitHandler(context.Background(), cli, s.ProjectID, s.Region, reqID).
 				WaitWithContext(context.Background()); err != nil {
 				ui.Message("create-server wait: " + err.Error())
 			}

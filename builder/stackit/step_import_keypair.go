@@ -46,7 +46,6 @@ func (s *StepImportKeypair) Run(ctx context.Context, state multistep.StateBag) m
 	ui.Say(fmt.Sprintf("Importing stackit ssh keypair %q …", name))
 
 	cli, cerr := iaas.NewAPIClient(
-		config.WithRegion(s.Region),
 		config.WithToken(s.Token),
 	)
 	if cerr != nil {
@@ -88,7 +87,6 @@ func (s *StepImportKeypair) Cleanup(state multistep.StateBag) {
 	}
 
 	cli, err := iaas.NewAPIClient(
-		config.WithRegion(s.Region),
 		config.WithToken(s.Token),
 	)
 	if err != nil {

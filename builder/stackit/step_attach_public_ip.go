@@ -34,7 +34,6 @@ func (s *StepAttachPublicIP) Run(ctx context.Context, state multistep.StateBag) 
 	}
 
 	cli, err := iaas.NewAPIClient(
-		config.WithRegion(s.Region),
 		config.WithToken(s.Token),
 	)
 	if err != nil {
@@ -45,7 +44,7 @@ func (s *StepAttachPublicIP) Run(ctx context.Context, state multistep.StateBag) 
 	}
 
 	ui.Say(fmt.Sprintf("Querying NICs via ListServerNics for server %q …", serverID))
-	nicList, lerr := cli.ListServerNics(ctx, s.ProjectID, serverID).Execute()
+	nicList, lerr := cli.ListServerNICs(ctx, s.ProjectID, s.Region, serverID).Execute()
 	if lerr != nil {
 		err := fmt.Errorf("[IaaS API] ListServerNics: %w", lerr)
 		state.Put("error", err)
@@ -80,7 +79,7 @@ func (s *StepAttachPublicIP) Run(ctx context.Context, state multistep.StateBag) 
 	var httpResp *http.Response
 	ctxWithResp := runtime.WithCaptureHTTPResponse(ctx, &httpResp)
 
-	if err := cli.AddPublicIpToServer(ctxWithResp, s.ProjectID, serverID, publicIPID).Execute(); err != nil {
+	if err := cli.AddPublicIpToServer(ctxWithResp, s.ProjectID, s.Region, serverID, publicIPID).Execute(); err != nil {
 		err = fmt.Errorf("[IaaS API] AddPublicIpToServer: %w", err)
 		state.Put("error", err)
 		ui.Error(err.Error())
@@ -89,7 +88,7 @@ func (s *StepAttachPublicIP) Run(ctx context.Context, state multistep.StateBag) 
 
 	if httpResp != nil {
 		if reqID := firstHeader(httpResp.Header, wait.XRequestIDHeader); reqID != "" {
-			if _, err := wait.ProjectRequestWaitHandler(context.Background(), cli, s.ProjectID, reqID).
+			if _, err := wait.ProjectRequestWaitHandler(context.Background(), cli, s.ProjectID, s.Region, reqID).
 				WaitWithContext(context.Background()); err != nil {
 				err = fmt.Errorf("[IaaS API] wait attach public ip: %w", err)
 				state.Put("error", err)
@@ -99,7 +98,7 @@ func (s *StepAttachPublicIP) Run(ctx context.Context, state multistep.StateBag) 
 		}
 	}
 
-	if pip, perr := cli.GetPublicIP(ctx, s.ProjectID, publicIPID).Execute(); perr == nil && pip != nil {
+	if pip, perr := cli.GetPublicIP(ctx, s.ProjectID, s.Region, publicIPID).Execute(); perr == nil && pip != nil {
 		if pip.Ip != nil && *pip.Ip != "" {
 			state.Put(stateKeyPublicIPAddr, *pip.Ip)
 			ui.Message("public ip: " + *pip.Ip)

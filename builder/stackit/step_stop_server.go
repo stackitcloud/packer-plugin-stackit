@@ -21,7 +21,7 @@ func (s *StepStopServer) Run(ctx context.Context, state multistep.StateBag) mult
 	ui := logger.Init(state, "[StepStopServer] [Run] ")
 	serverID, _ := state.Get("server_id").(string)
 
-	cli, err := iaas.NewAPIClient(config.WithRegion(s.Region), config.WithToken(s.Token))
+	cli, err := iaas.NewAPIClient(config.WithToken(s.Token))
 	if err != nil {
 		state.Put("error", err)
 		ui.Error(err.Error())
@@ -29,12 +29,12 @@ func (s *StepStopServer) Run(ctx context.Context, state multistep.StateBag) mult
 	}
 
 	ui.Say("Stopping server before imaging…")
-	if err := cli.StopServer(ctx, s.ProjectID, serverID).Execute(); err != nil {
+	if err := cli.StopServer(ctx, s.ProjectID, s.Region, serverID).Execute(); err != nil {
 		state.Put("error", fmt.Errorf("StopServer: %w", err))
 		ui.Error(err.Error())
 		return multistep.ActionHalt
 	}
-	if _, err := wait.StopServerWaitHandler(ctx, cli, s.ProjectID, serverID).WaitWithContext(ctx); err != nil {
+	if _, err := wait.StopServerWaitHandler(ctx, cli, s.ProjectID, s.Region, serverID).WaitWithContext(ctx); err != nil {
 		state.Put("error", fmt.Errorf("wait stop: %w", err))
 		ui.Error(err.Error())
 		return multistep.ActionHalt

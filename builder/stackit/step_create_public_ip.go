@@ -28,7 +28,6 @@ func (s *StepCreatePublicIP) Run(ctx context.Context, state multistep.StateBag) 
 	ui.Say("Creating Public IP …")
 
 	cli, err := iaas.NewAPIClient(
-		config.WithRegion(s.Region),
 		config.WithToken(s.Token),
 	)
 	if err != nil {
@@ -38,7 +37,7 @@ func (s *StepCreatePublicIP) Run(ctx context.Context, state multistep.StateBag) 
 		return multistep.ActionHalt
 	}
 
-	req := cli.CreatePublicIP(ctx, s.ProjectID)
+	req := cli.CreatePublicIP(ctx, s.ProjectID, s.Region)
 	payload := iaas.CreatePublicIPPayload{}
 	req = req.CreatePublicIPPayload(payload)
 
@@ -77,7 +76,6 @@ func (s *StepCreatePublicIP) Cleanup(state multistep.StateBag) {
 	}
 
 	cli, err := iaas.NewAPIClient(
-		config.WithRegion(s.Region),
 		config.WithToken(s.Token),
 	)
 	if err != nil {
@@ -90,7 +88,7 @@ func (s *StepCreatePublicIP) Cleanup(state multistep.StateBag) {
 	var httpResp *http.Response
 	ctx := runtime.WithCaptureHTTPResponse(context.Background(), &httpResp)
 
-	if err := cli.DeletePublicIP(ctx, s.ProjectID, ipID).Execute(); err != nil {
+	if err := cli.DeletePublicIP(ctx, s.ProjectID, s.Region, ipID).Execute(); err != nil {
 		ui.Message("delete failed: " + err.Error())
 		return
 	}
@@ -105,7 +103,7 @@ func (s *StepCreatePublicIP) Cleanup(state multistep.StateBag) {
 	}
 
 	if status == http.StatusAccepted && reqID != "" {
-		if _, err := wait.ProjectRequestWaitHandler(context.Background(), cli, s.ProjectID, reqID).
+		if _, err := wait.ProjectRequestWaitHandler(context.Background(), cli, s.ProjectID, s.Region, reqID).
 			WaitWithContext(context.Background()); err != nil {
 			if !strings.Contains(strings.ToLower(err.Error()), "resource not found") {
 				ui.Message("create-public-ip wait: " + err.Error())
