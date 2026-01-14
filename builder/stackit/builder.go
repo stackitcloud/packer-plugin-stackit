@@ -1,5 +1,3 @@
-
-
 package stackit
 
 import (
@@ -162,16 +160,6 @@ func (b *Builder) Run(ctx context.Context, ui packer.Ui, hook packer.Hook) (pack
 			Region:    b.config.Region,
 			Token:     b.config.Token,
 			ImageName: b.config.ImageName,
-		},
-
-		&StepTestCreateServerFromImage{
-			ProjectID: b.config.ProjectID,
-			Region:    b.config.Region,
-			Token:     b.config.Token,
-
-			NetworkID:        b.config.NetworkID,
-			AvailabilityZone: b.config.AvailabilityZone,
-			MachineType:      b.config.MachineType,
 		},
 
 		&commonsteps.StepCleanupTempKeys{
