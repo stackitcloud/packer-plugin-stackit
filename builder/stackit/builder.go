@@ -14,12 +14,17 @@ import (
 	"github.com/hashicorp/packer-plugin-sdk/common"
 	"github.com/hashicorp/packer-plugin-sdk/communicator"
 	"github.com/hashicorp/packer-plugin-sdk/multistep"
-	"github.com/hashicorp/packer-plugin-sdk/multistep/commonsteps"
+	commonsteps "github.com/hashicorp/packer-plugin-sdk/multistep/commonsteps"
 	"github.com/hashicorp/packer-plugin-sdk/packer"
 	"github.com/hashicorp/packer-plugin-sdk/template/config"
 )
 
 const BuilderId = "stackit.builder"
+
+const (
+	defaultSmokeBootVolumeSizeGB int64         = 10
+	defaultSmokeWait             time.Duration = 10 * time.Second
+)
 
 type Config struct {
 	common.PackerConfig `mapstructure:",squash"`
@@ -35,10 +40,8 @@ type Config struct {
 	BootVolumeSizeGB int64  `mapstructure:"boot_volume_size"`
 	SecurityGroupID  string `mapstructure:"security_group_id"`
 
-	Comm            communicator.Config `mapstructure:",squash"`
-	UseFloatingIP   bool                `mapstructure:"use_floating_ip"`
-	ReusePublicIPID string              `mapstructure:"reuse_public_ip_id"`
-	KeyPairName     string              `mapstructure:"keypair_name"`
+	Comm        communicator.Config `mapstructure:",squash"`
+	KeyPairName string              `mapstructure:"keypair_name"`
 }
 
 type Builder struct {
@@ -46,7 +49,18 @@ type Builder struct {
 	runner multistep.Runner
 }
 
-func (b *Builder) ConfigSpec() hcldec.ObjectSpec { return b.config.FlatMapstructure().HCL2Spec() }
+func (b *Builder) ConfigSpec() hcldec.ObjectSpec {
+	return b.config.FlatMapstructure().HCL2Spec()
+}
+
+func setIfEmptyFromEnv(dst *string, envKey string) {
+	if *dst != "" {
+		return
+	}
+	if v := os.Getenv(envKey); v != "" {
+		*dst = v
+	}
+}
 
 func (b *Builder) Prepare(raws ...interface{}) ([]string, []string, error) {
 	if err := config.Decode(&b.config, &config.DecodeOpts{
@@ -56,28 +70,13 @@ func (b *Builder) Prepare(raws ...interface{}) ([]string, []string, error) {
 		return nil, nil, err
 	}
 
-	if b.config.Token == "" {
-		if env := os.Getenv("STACKIT_TOKEN"); env != "" {
-			b.config.Token = env
-		}
-	}
-	if b.config.NetworkID == "" {
-		if env := os.Getenv("STACKIT_NETWORK_ID"); env != "" {
-			b.config.NetworkID = env
-		}
-	}
+	setIfEmptyFromEnv(&b.config.Token, "STACKIT_TOKEN")
 
-	var errs *packer.MultiError
-	if errs != nil && len(errs.Errors) > 0 {
-		return nil, nil, errs
-	}
 	return nil, nil, nil
 }
 
 func (b *Builder) Run(ctx context.Context, ui packer.Ui, hook packer.Hook) (packer.Artifact, error) {
-	steps := []multistep.Step{}
-
-	steps = append(steps,
+	steps := []multistep.Step{
 		&communicator.StepSSHKeyGen{
 			CommConf:            &b.config.Comm,
 			SSHTemporaryKeyPair: b.config.Comm.SSHTemporaryKeyPair,
@@ -143,22 +142,16 @@ func (b *Builder) Run(ctx context.Context, ui packer.Ui, hook packer.Hook) (pack
 			NetworkID:        b.config.NetworkID,
 			AvailabilityZone: b.config.AvailabilityZone,
 			MachineType:      b.config.MachineType,
-
-			BootVolumeSizeGB: 10,
-			SmokeWait:        10 * time.Second,
 		},
+
 		&commonsteps.StepCleanupTempKeys{
 			Comm: &b.config.Comm,
 		},
-	)
+	}
 
 	state := new(multistep.BasicStateBag)
 	state.Put("hook", hook)
 	state.Put("ui", ui)
-
-	state.Put("generated_data", map[string]interface{}{
-		"GeneratedMockData": "mock-build-data",
-	})
 
 	b.runner = commonsteps.NewRunner(steps, b.config.PackerConfig, ui)
 	b.runner.Run(ctx, state)
@@ -168,11 +161,9 @@ func (b *Builder) Run(ctx context.Context, ui packer.Ui, hook packer.Hook) (pack
 	}
 
 	imageID, _ := state.Get("image_id").(string)
-	serverID, _ := state.Get("server_id").(string)
 	artifact := &Artifact{
 		StateData: map[string]interface{}{
-			"image_id":  imageID,
-			"server_id": serverID,
+			"image_id": imageID,
 		},
 	}
 	return artifact, nil

@@ -77,8 +77,6 @@ type FlatConfig struct {
 	WinRMUseSSL               *bool             `mapstructure:"winrm_use_ssl" cty:"winrm_use_ssl" hcl:"winrm_use_ssl"`
 	WinRMInsecure             *bool             `mapstructure:"winrm_insecure" cty:"winrm_insecure" hcl:"winrm_insecure"`
 	WinRMUseNTLM              *bool             `mapstructure:"winrm_use_ntlm" cty:"winrm_use_ntlm" hcl:"winrm_use_ntlm"`
-	UseFloatingIP             *bool             `mapstructure:"use_floating_ip" cty:"use_floating_ip" hcl:"use_floating_ip"`
-	ReusePublicIPID           *string           `mapstructure:"reuse_public_ip_id" cty:"reuse_public_ip_id" hcl:"reuse_public_ip_id"`
 	KeyPairName               *string           `mapstructure:"keypair_name" cty:"keypair_name" hcl:"keypair_name"`
 }
 
@@ -161,8 +159,6 @@ func (*FlatConfig) HCL2Spec() map[string]hcldec.Spec {
 		"winrm_use_ssl":                &hcldec.AttrSpec{Name: "winrm_use_ssl", Type: cty.Bool, Required: false},
 		"winrm_insecure":               &hcldec.AttrSpec{Name: "winrm_insecure", Type: cty.Bool, Required: false},
 		"winrm_use_ntlm":               &hcldec.AttrSpec{Name: "winrm_use_ntlm", Type: cty.Bool, Required: false},
-		"use_floating_ip":              &hcldec.AttrSpec{Name: "use_floating_ip", Type: cty.Bool, Required: false},
-		"reuse_public_ip_id":           &hcldec.AttrSpec{Name: "reuse_public_ip_id", Type: cty.String, Required: false},
 		"keypair_name":                 &hcldec.AttrSpec{Name: "keypair_name", Type: cty.String, Required: false},
 	}
 	return s

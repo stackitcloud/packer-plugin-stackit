@@ -127,8 +127,10 @@ func (s *StepCreateServer) Cleanup(state multistep.StateBag) {
 	ui := logger.Init(state, "[StepCreateServer] [Cleanup] ")
 
 	serverID, _ := state.Get(stateKeyServerID).(string)
-	if serverID == "" {
-		ui.Message("Nothing to do - no server_id")
+	bootVolumeID, _ := state.Get(stateKeyBootVolumeID).(string)
+
+	if serverID == "" && bootVolumeID == "" {
+		ui.Message("Nothing to do")
 		return
 	}
 
@@ -140,24 +142,33 @@ func (s *StepCreateServer) Cleanup(state multistep.StateBag) {
 		return
 	}
 
-	ui.Say("Deleting server " + serverID + " …")
+	if serverID != "" {
+		ui.Say("Deleting server " + serverID + " …")
 
-	var httpResp *http.Response
-	ctxWithResp := runtime.WithCaptureHTTPResponse(context.Background(), &httpResp)
+		var httpResp *http.Response
+		ctxWithResp := runtime.WithCaptureHTTPResponse(context.Background(), &httpResp)
 
-	if err := cli.DeleteServer(ctxWithResp, s.ProjectID, s.Region, serverID).Execute(); err != nil {
-		ui.Message("create-server: " + err.Error())
-		return
-	}
-
-	if httpResp != nil {
-		if reqID := firstHeader(httpResp.Header, wait.XRequestIDHeader); reqID != "" {
-			if _, err := wait.ProjectRequestWaitHandler(context.Background(), cli, s.ProjectID, s.Region, reqID).
-				WaitWithContext(context.Background()); err != nil {
-				ui.Message("create-server wait: " + err.Error())
+		if err := cli.DeleteServer(ctxWithResp, s.ProjectID, s.Region, serverID).Execute(); err != nil {
+			ui.Message("create-server: " + err.Error())
+		} else if httpResp != nil {
+			if reqID := firstHeader(httpResp.Header, wait.XRequestIDHeader); reqID != "" {
+				if _, err := wait.ProjectRequestWaitHandler(
+					context.Background(), cli, s.ProjectID, s.Region, reqID,
+				).WaitWithContext(context.Background()); err != nil {
+					ui.Message("create-server wait: " + err.Error())
+				}
 			}
 		}
 	}
 
-	ui.Say("Server deleted.")
+	if bootVolumeID != "" {
+		ui.Say("Deleting boot volume " + bootVolumeID + " …")
+		if err := cli.DeleteVolume(
+			context.Background(), s.ProjectID, s.Region, bootVolumeID,
+		).Execute(); err != nil {
+			ui.Message("delete-volume: " + err.Error())
+		}
+	}
+
+	ui.Say("Cleanup finished.")
 }

@@ -3,12 +3,10 @@ package stackit
 import (
 	"context"
 	"fmt"
-	"reflect"
 	"strings"
 	"time"
 
 	"github.com/hashicorp/packer-plugin-sdk/multistep"
-
 	"github.com/stackitcloud/packer-plugin-stackit/builder/logger"
 	"github.com/stackitcloud/stackit-sdk-go/core/config"
 	"github.com/stackitcloud/stackit-sdk-go/services/iaas"
@@ -17,94 +15,68 @@ import (
 const (
 	stateKeyBootVolumeID = "boot_volume_id"
 	stateKeyImageID      = "image_id"
+	stateKeyImageName    = "image_name"
+
+	imageNamePrefix = "packer"
+
+	volumeReadyTimeout = 10 * time.Minute
+	volumeReadyPoll    = 5 * time.Second
+
+	imageReadyTimeout = 60 * time.Minute
+	imageReadyPoll    = 10 * time.Second
+
+	diskFormat = "raw"
 )
 
 type StepCreateImage struct {
 	ProjectID string
 	Region    string
 	Token     string
-
-	ImageNamePrefix string
-
-	VolumeReadyTimeout time.Duration
-	VolumeReadyPoll    time.Duration
-
-	ImageReadyTimeout time.Duration
-	ImageReadyPoll    time.Duration
 }
 
 func (s *StepCreateImage) Run(ctx context.Context, state multistep.StateBag) multistep.StepAction {
-	ui := logger.Init(state, "[StepCreateImage] [Run] ")
+	ui := logger.Init(state, "[StepCreateImage] ")
 	ui.Say("Creating image from boot volume …")
 
 	bootVolID, _ := state.Get(stateKeyBootVolumeID).(string)
+	bootVolID = strings.TrimSpace(bootVolID)
 	if bootVolID == "" {
-		err := fmt.Errorf("missing state key: %s", stateKeyBootVolumeID)
-		state.Put("error", err)
-		ui.Error(err.Error())
-		return multistep.ActionHalt
+		return halt(state, ui, fmt.Errorf("missing state key: %s", stateKeyBootVolumeID))
 	}
 
 	cli, err := iaas.NewAPIClient(config.WithToken(s.Token))
 	if err != nil {
-		state.Put("error", err)
-		ui.Error(err.Error())
-		return multistep.ActionHalt
-	}
-
-	if s.VolumeReadyTimeout <= 0 {
-		s.VolumeReadyTimeout = 10 * time.Minute
-	}
-	if s.VolumeReadyPoll <= 0 {
-		s.VolumeReadyPoll = 5 * time.Second
-	}
-	if s.ImageReadyTimeout <= 0 {
-		s.ImageReadyTimeout = 60 * time.Minute
-	}
-	if s.ImageReadyPoll <= 0 {
-		s.ImageReadyPoll = 10 * time.Second
+		return halt(state, ui, err)
 	}
 
 	if err := waitForVolumeAvailable(
-		ctx, ui, cli,
+		ctx, cli,
 		s.ProjectID, s.Region, bootVolID,
-		s.VolumeReadyTimeout, s.VolumeReadyPoll,
+		volumeReadyTimeout, volumeReadyPoll,
 	); err != nil {
-		state.Put("error", err)
-		ui.Error(err.Error())
-		return multistep.ActionHalt
+		return halt(state, ui, err)
 	}
 
-	prefix := s.ImageNamePrefix
-	if prefix == "" {
-		prefix = "packer"
+	imageName := fmt.Sprintf("%s-%s", imageNamePrefix, time.Now().UTC().Format("20060102T150405Z"))
+	state.Put(stateKeyImageName, imageName)
+
+	payload := iaas.ImageFromVolumePayload{
+		Name:       &imageName,
+		DiskFormat: ptr(diskFormat),
 	}
-	imageName := fmt.Sprintf("%s-%s", prefix, time.Now().UTC().Format("20060102T150405Z"))
-	state.Put("image_name", imageName)
 
-	payload := iaas.ImageFromVolumePayload{}
-	setStringPtrField(&payload, []string{"Name", "ImageName"}, imageName)
-	setStringPtrField(&payload, []string{"DiskFormat"}, "raw")
-	setStringPtrField(&payload, []string{"ContainerFormat"}, "bare")
-
-	ui.Message("Creating image status=queued")
+	ui.Message("Creating image (queued)")
 
 	created, err := cli.
 		ImageFromVolume(ctx, s.ProjectID, bootVolID, s.Region).
 		ImageFromVolumePayload(payload).
 		Execute()
-
 	if err != nil {
-		state.Put("error", err)
-		ui.Error(err.Error())
-		return multistep.ActionHalt
+		return halt(state, ui, err)
 	}
 
-	if created == nil || created.Id == nil {
-		err := fmt.Errorf("ImageFromVolume returned no image id")
-		state.Put("error", err)
-		ui.Error(err.Error())
-		return multistep.ActionHalt
+	if created == nil || created.Id == nil || strings.TrimSpace(*created.Id) == "" {
+		return halt(state, ui, fmt.Errorf("ImageFromVolume returned no image id"))
 	}
 
 	imageID := strings.TrimSpace(*created.Id)
@@ -112,158 +84,109 @@ func (s *StepCreateImage) Run(ctx context.Context, state multistep.StateBag) mul
 	ui.Message("image_id: " + imageID)
 
 	if err := waitForImageReady(
-		ctx, ui, cli,
+		ctx, cli,
 		s.ProjectID, s.Region, imageID,
-		s.ImageReadyTimeout, s.ImageReadyPoll,
+		imageReadyTimeout, imageReadyPoll,
 	); err != nil {
-		state.Put("error", err)
-		ui.Error(err.Error())
-		return multistep.ActionHalt
+		return halt(state, ui, err)
 	}
 
 	ui.Say("Image created")
 	ui.Message("image_name: " + imageName)
-	listAndPrintImages(ctx, ui, cli, s.ProjectID, s.Region, 20)
 	return multistep.ActionContinue
 }
 
 func (s *StepCreateImage) Cleanup(state multistep.StateBag) {}
 
+func halt(state multistep.StateBag, ui interface{ Error(string) }, err error) multistep.StepAction {
+	state.Put("error", err)
+	ui.Error(err.Error())
+	return multistep.ActionHalt
+}
+
 func waitForVolumeAvailable(
 	ctx context.Context,
-	ui interface{ Message(string) },
 	cli *iaas.APIClient,
 	projectID, region, volumeID string,
 	timeout, poll time.Duration,
 ) error {
 	deadline := time.Now().Add(timeout)
+	ticker := time.NewTicker(poll)
+	defer ticker.Stop()
 
-	for time.Now().Before(deadline) {
+	var lastStatus string
+
+	for {
+		if time.Now().After(deadline) {
+			return fmt.Errorf("timeout waiting for volume AVAILABLE")
+		}
+
 		vol, err := cli.GetVolume(ctx, projectID, region, volumeID).Execute()
 		if err == nil && vol != nil && vol.Status != nil {
-			ui.Message("boot volume status=" + *vol.Status)
-			if *vol.Status == "AVAILABLE" {
-				return nil
+			status := strings.TrimSpace(*vol.Status)
+			if status != "" && status != lastStatus {
+				lastStatus = status
 			}
-			if *vol.Status == "ERROR" || *vol.Status == "DELETED" {
-				return fmt.Errorf("volume in bad state: %s", *vol.Status)
+
+			switch status {
+			case "AVAILABLE":
+				return nil
+			case "ERROR", "DELETED":
+				return fmt.Errorf("volume in bad state: %s", status)
 			}
 		}
-		sleepOrCancel(ctx, poll)
+
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticker.C:
+		}
 	}
-	return fmt.Errorf("timeout waiting for volume AVAILABLE")
 }
 
 func waitForImageReady(
 	ctx context.Context,
-	ui interface{ Message(string) },
 	cli *iaas.APIClient,
 	projectID, region, imageID string,
 	timeout, poll time.Duration,
 ) error {
 	imageID = strings.TrimSpace(imageID)
-
-	ui.Message(fmt.Sprintf(
-		"[DEBUG] GetImage(projectID=%q len=%d, region=%q len=%d, imageID=%q len=%d)",
-		projectID, len(projectID),
-		region, len(region),
-		imageID, len(imageID),
-	))
+	if imageID == "" {
+		return fmt.Errorf("missing imageID")
+	}
 
 	deadline := time.Now().Add(timeout)
+	ticker := time.NewTicker(poll)
+	defer ticker.Stop()
 
-	for time.Now().Before(deadline) {
+	var lastStatus string
+
+	for {
+		if time.Now().After(deadline) {
+			return fmt.Errorf("timeout waiting for image READY")
+		}
+
 		img, err := cli.GetImage(ctx, projectID, region, imageID).Execute()
 		if err == nil && img != nil && img.Status != nil {
-			ui.Message("image status=" + *img.Status)
-			switch *img.Status {
+			status := strings.TrimSpace(*img.Status)
+			if status != "" && status != lastStatus {
+				lastStatus = status
+			}
+
+			switch status {
 			case "ACTIVE", "AVAILABLE", "READY":
 				return nil
 			case "ERROR", "FAILED":
-				return fmt.Errorf("image failed (status=%s)", *img.Status)
+				return fmt.Errorf("image failed (status=%s)", status)
 			}
 		}
-		sleepOrCancel(ctx, poll)
-	}
-	return fmt.Errorf("timeout waiting for image READY")
-}
 
-func sleepOrCancel(ctx context.Context, d time.Duration) {
-	select {
-	case <-ctx.Done():
-	case <-time.After(d):
-	}
-}
-
-func setStringPtrField(dst any, fieldNames []string, value string) {
-	v := reflect.ValueOf(dst)
-	if v.Kind() != reflect.Ptr || v.IsNil() {
-		return
-	}
-	v = v.Elem()
-	if v.Kind() != reflect.Struct {
-		return
-	}
-
-	for _, name := range fieldNames {
-		f := v.FieldByName(name)
-		if f.IsValid() && f.CanSet() && f.Kind() == reflect.Ptr {
-			s := value
-			f.Set(reflect.ValueOf(&s))
-			return
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticker.C:
 		}
 	}
 }
 
-func listAndPrintImages(
-	ctx context.Context,
-	ui interface{ Message(string) },
-	cli *iaas.APIClient,
-	projectID, region string,
-	limit int,
-) {
-	if limit <= 0 {
-		limit = 20
-	}
-
-	resp, err := cli.ListImages(ctx, projectID, region).Execute()
-	if err != nil {
-		ui.Message("[DEBUG] ListImages failed: " + err.Error())
-		return
-	}
-	if resp == nil || resp.Items == nil {
-		ui.Message("[DEBUG] ListImages: no items")
-		return
-	}
-
-	items := *resp.Items
-	if len(items) == 0 {
-		ui.Message("[DEBUG] ListImages: empty")
-		return
-	}
-
-	ui.Message(fmt.Sprintf("[DEBUG] Current images (showing up to %d):", limit))
-	n := 0
-	for _, it := range items {
-		if n >= limit {
-			break
-		}
-
-		id := ""
-		name := ""
-		status := ""
-
-		if it.Id != nil {
-			id = *it.Id
-		}
-		if it.Name != nil {
-			name = *it.Name
-		}
-		if it.Status != nil {
-			status = *it.Status
-		}
-
-		ui.Message(fmt.Sprintf("  - id=%s name=%q status=%s", id, name, status))
-		n++
-	}
-}
+func ptr[T any](v T) *T { return &v }
