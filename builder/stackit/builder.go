@@ -1,12 +1,10 @@
-// Copyright (c) HashiCorp, Inc.
-// SPDX-License-Identifier: MPL-2.0
 
-//go:generate packer-sdc mapstructure-to-hcl2 -type Config
 
 package stackit
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"time"
 
@@ -72,6 +70,36 @@ func (b *Builder) Prepare(raws ...interface{}) ([]string, []string, error) {
 	}
 
 	setIfEmptyFromEnv(&b.config.Token, "STACKIT_TOKEN")
+
+	var errs *packer.MultiError
+	if b.config.Token == "" {
+		errs = packer.MultiErrorAppend(errs, fmt.Errorf("token is required"))
+	}
+	if b.config.ProjectID == "" {
+		errs = packer.MultiErrorAppend(errs, fmt.Errorf("project_id is required"))
+	}
+	if b.config.Region == "" {
+		errs = packer.MultiErrorAppend(errs, fmt.Errorf("region is required"))
+	}
+	if b.config.NetworkID == "" {
+		errs = packer.MultiErrorAppend(errs, fmt.Errorf("network_id is required"))
+	}
+	if b.config.AvailabilityZone == "" {
+		errs = packer.MultiErrorAppend(errs, fmt.Errorf("availability_zone is required"))
+	}
+	if b.config.MachineType == "" {
+		errs = packer.MultiErrorAppend(errs, fmt.Errorf("machine_type is required"))
+	}
+	if b.config.ImageID == "" {
+		errs = packer.MultiErrorAppend(errs, fmt.Errorf("image_id is required"))
+	}
+	if b.config.BootVolumeSizeGB <= 0 {
+		errs = packer.MultiErrorAppend(errs, fmt.Errorf("boot_volume_size must be greater than 0"))
+	}
+
+	if errs != nil && len(errs.Errors) > 0 {
+		return nil, nil, errs
+	}
 
 	return nil, nil, nil
 }
@@ -158,14 +186,14 @@ func (b *Builder) Run(ctx context.Context, ui packer.Ui, hook packer.Hook) (pack
 	b.runner = commonsteps.NewRunner(steps, b.config.PackerConfig, ui)
 	b.runner.Run(ctx, state)
 
-	if err, ok := state.GetOk("error"); ok {
+	if err, ok := state.GetOk(StateKeyError); ok {
 		return nil, err.(error)
 	}
 
-	imageID, _ := state.Get("image_id").(string)
+	imageID, _ := state.Get(StateKeyImageID).(string)
 	artifact := &Artifact{
 		StateData: map[string]interface{}{
-			"image_id": imageID,
+			StateKeyImageID: imageID,
 		},
 	}
 	return artifact, nil

@@ -18,31 +18,43 @@ type StepStopServer struct {
 }
 
 func (s *StepStopServer) Run(ctx context.Context, state multistep.StateBag) multistep.StepAction {
-	ui := logger.Init(state, "[StepStopServer] [Run] ")
-	serverID, _ := state.Get("server_id").(string)
+	ui := logger.Init(state, "[StepStopServer] ")
+
+	serverID, _ := state.Get(StateKeyServerID).(string)
+	if serverID == "" {
+		err := fmt.Errorf("missing server_id in state")
+		state.Put(StateKeyError, err)
+		ui.Error(err.Error())
+		return multistep.ActionHalt
+	}
 
 	cli, err := iaas.NewAPIClient(config.WithToken(s.Token))
 	if err != nil {
-		state.Put("error", err)
+		err = fmt.Errorf("error creating IaaS API client: %w", err)
+		state.Put(StateKeyError, err)
 		ui.Error(err.Error())
 		return multistep.ActionHalt
 	}
 
-	ui.Say("Stopping server before imaging…")
+	ui.Say(fmt.Sprintf("Stopping server %s before imaging...", serverID))
+
 	if err := cli.StopServer(ctx, s.ProjectID, s.Region, serverID).Execute(); err != nil {
-		state.Put("error", fmt.Errorf("StopServer: %w", err))
+		err = fmt.Errorf("error stopping server: %w", err)
+		state.Put(StateKeyError, err)
 		ui.Error(err.Error())
 		return multistep.ActionHalt
 	}
+
 	if _, err := wait.StopServerWaitHandler(ctx, cli, s.ProjectID, s.Region, serverID).WaitWithContext(ctx); err != nil {
-		state.Put("error", fmt.Errorf("wait stop: %w", err))
+		err = fmt.Errorf("error waiting for server stop: %w", err)
+		state.Put(StateKeyError, err)
 		ui.Error(err.Error())
 		return multistep.ActionHalt
 	}
-	ui.Say("Server is stopped")
+
+	ui.Say("Server stopped")
 	return multistep.ActionContinue
 }
 
 func (s *StepStopServer) Cleanup(state multistep.StateBag) {
-	// Not needed
 }

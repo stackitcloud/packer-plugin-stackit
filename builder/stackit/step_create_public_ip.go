@@ -15,8 +15,6 @@ import (
 	"github.com/stackitcloud/stackit-sdk-go/services/iaas/wait"
 )
 
-const stateKeyPublicIPID = "public_ip_id"
-
 type StepCreatePublicIP struct {
 	ProjectID string
 	Region    string
@@ -24,15 +22,15 @@ type StepCreatePublicIP struct {
 }
 
 func (s *StepCreatePublicIP) Run(ctx context.Context, state multistep.StateBag) multistep.StepAction {
-	ui := logger.Init(state, "[StepCreatePublicIP] [Run] ")
-	ui.Say("Creating Public IP …")
+	ui := logger.Init(state, "[StepCreatePublicIP] ")
+	ui.Say("Creating Public IP...")
 
 	cli, err := iaas.NewAPIClient(
 		config.WithToken(s.Token),
 	)
 	if err != nil {
-		err = fmt.Errorf("[IaaS API] creating client: %w", err)
-		state.Put("error", err)
+		err = fmt.Errorf("error creating IaaS API client: %w", err)
+		state.Put(StateKeyError, err)
 		ui.Error(err.Error())
 		return multistep.ActionHalt
 	}
@@ -43,35 +41,34 @@ func (s *StepCreatePublicIP) Run(ctx context.Context, state multistep.StateBag) 
 
 	ip, err := req.Execute()
 	if err != nil {
-		err = fmt.Errorf("[IaaS API] CreatePublicIP: %w", err)
-		state.Put("error", err)
+		err = fmt.Errorf("error creating Public IP: %w", err)
+		state.Put(StateKeyError, err)
 		ui.Error(err.Error())
 		return multistep.ActionHalt
 	}
 	if ip == nil || ip.Id == nil || *ip.Id == "" {
-		err = fmt.Errorf("[IaaS API] CreatePublicIP returned no ID")
-		state.Put("error", err)
+		err = fmt.Errorf("CreatePublicIP returned no ID")
+		state.Put(StateKeyError, err)
 		ui.Error(err.Error())
 		return multistep.ActionHalt
 	}
 
-	state.Put(stateKeyPublicIPID, *ip.Id)
-	ui.Message("Public IP id: " + *ip.Id)
+	state.Put(StateKeyPublicIPID, *ip.Id)
+	ui.Message(fmt.Sprintf("Public IP ID: %s", *ip.Id))
 
 	if ip.Ip != nil && *ip.Ip != "" {
-		state.Put("public_ip", *ip.Ip)
-		ui.Message("public ip: " + *ip.Ip)
+		state.Put(StateKeyPublicIP, *ip.Ip)
+		ui.Message(fmt.Sprintf("Public IP Address: %s", *ip.Ip))
 	}
 
 	return multistep.ActionContinue
 }
 
 func (s *StepCreatePublicIP) Cleanup(state multistep.StateBag) {
-	ui := logger.Init(state, "[StepCreatePublicIP] [Cleanup] ")
+	ui := logger.Init(state, "[StepCreatePublicIP] ")
 
-	ipID, _ := state.Get(stateKeyPublicIPID).(string)
+	ipID, _ := state.Get(StateKeyPublicIPID).(string)
 	if ipID == "" {
-		ui.Message("nothing to do - no public_ip_id")
 		return
 	}
 
@@ -79,17 +76,17 @@ func (s *StepCreatePublicIP) Cleanup(state multistep.StateBag) {
 		config.WithToken(s.Token),
 	)
 	if err != nil {
-		ui.Message("cannot create client: " + err.Error())
+		ui.Error(fmt.Sprintf("Error creating client for cleanup: %s", err))
 		return
 	}
 
-	ui.Say("Deleting Public IP " + ipID + " …")
+	ui.Say(fmt.Sprintf("Deleting Public IP %s...", ipID))
 
 	var httpResp *http.Response
 	ctx := runtime.WithCaptureHTTPResponse(context.Background(), &httpResp)
 
 	if err := cli.DeletePublicIP(ctx, s.ProjectID, s.Region, ipID).Execute(); err != nil {
-		ui.Message("delete failed: " + err.Error())
+		ui.Error(fmt.Sprintf("Error deleting Public IP: %s", err))
 		return
 	}
 
@@ -99,20 +96,20 @@ func (s *StepCreatePublicIP) Cleanup(state multistep.StateBag) {
 	}
 	reqID := ""
 	if httpResp != nil {
-		reqID = firstHeader(httpResp.Header, wait.XRequestIDHeader)
+		reqID = httpResp.Header.Get(wait.XRequestIDHeader)
 	}
 
 	if status == http.StatusAccepted && reqID != "" {
 		if _, err := wait.ProjectRequestWaitHandler(context.Background(), cli, s.ProjectID, s.Region, reqID).
 			WaitWithContext(context.Background()); err != nil {
 			if !strings.Contains(strings.ToLower(err.Error()), "resource not found") {
-				ui.Message("create-public-ip wait: " + err.Error())
+				ui.Error(fmt.Sprintf("Error waiting for Public IP deletion: %s", err))
 			} else {
-				ui.Message("create-public-ip wait: trace not found (treating as done)")
+				ui.Message("Public IP deletion request trace not found (treating as done)")
 			}
 		}
 	} else {
-		ui.Message("create-public-ip: no async wait needed")
+		ui.Message("No async wait needed for Public IP deletion")
 	}
 
 	ui.Say("Public IP deleted.")

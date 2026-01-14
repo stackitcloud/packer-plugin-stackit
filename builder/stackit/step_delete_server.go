@@ -21,9 +21,9 @@ type StepDeleteServer struct {
 }
 
 func (s *StepDeleteServer) Run(ctx context.Context, state multistep.StateBag) multistep.StepAction {
-	ui := logger.Init(state, "[StepDeleteServer] [Run] ")
+	ui := logger.Init(state, "[StepDeleteServer] ")
 
-	serverID, _ := state.Get(stateKeyServerID).(string)
+	serverID, _ := state.Get(StateKeyServerID).(string)
 	if serverID == "" {
 		ui.Message("Nothing to do - no server_id")
 		return multistep.ActionContinue
@@ -33,44 +33,41 @@ func (s *StepDeleteServer) Run(ctx context.Context, state multistep.StateBag) mu
 		config.WithToken(s.Token),
 	)
 	if err != nil {
-		err = fmt.Errorf("[IaaS API] creating client: %w", err)
-		state.Put("error", err)
+		err = fmt.Errorf("error creating IaaS API client: %w", err)
+		state.Put(StateKeyError, err)
 		ui.Error(err.Error())
 		return multistep.ActionHalt
 	}
 
-	ui.Say("Deleting server " + serverID + " …")
+	ui.Say(fmt.Sprintf("Deleting server %s...", serverID))
 
 	var httpResp *http.Response
 	ctxWithResp := runtime.WithCaptureHTTPResponse(ctx, &httpResp)
 
 	if err := cli.DeleteServer(ctxWithResp, s.ProjectID, s.Region, serverID).Execute(); err != nil {
-		err = fmt.Errorf("[IaaS API] DeleteServer(%s): %w", serverID, err)
-		state.Put("error", err)
+		err = fmt.Errorf("error deleting server (%s): %w", serverID, err)
+		state.Put(StateKeyError, err)
 		ui.Error(err.Error())
 		return multistep.ActionHalt
 	}
 
-	// Wait for async project request if request id header is present
 	if httpResp != nil {
-		if reqID := firstHeader(httpResp.Header, wait.XRequestIDHeader); reqID != "" {
+		if reqID := httpResp.Header.Get(wait.XRequestIDHeader); reqID != "" {
 			if _, err := wait.ProjectRequestWaitHandler(ctx, cli, s.ProjectID, s.Region, reqID).
 				WaitWithContext(ctx); err != nil {
-				err = fmt.Errorf("[IaaS API] wait delete server: %w", err)
-				state.Put("error", err)
+				err = fmt.Errorf("error waiting for server deletion: %w", err)
+				state.Put(StateKeyError, err)
 				ui.Error(err.Error())
 				return multistep.ActionHalt
 			}
 		}
 	}
 
-	// Prevent StepCreateServer.Cleanup from trying to delete again
-	state.Put(stateKeyServerID, "")
+	state.Put(StateKeyServerID, "")
 
 	ui.Say("Server deleted.")
 	return multistep.ActionContinue
 }
 
 func (s *StepDeleteServer) Cleanup(state multistep.StateBag) {
-	// No-op: deletion is done in Run(). On failure, StepCreateServer.Cleanup remains as fallback.
 }

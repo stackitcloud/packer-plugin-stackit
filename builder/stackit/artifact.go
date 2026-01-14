@@ -1,12 +1,7 @@
-// Copyright (c) HashiCorp, Inc.
-// SPDX-License-Identifier: MPL-2.0
 
 package stackit
 
-// packersdk.Artifact implementation
 type Artifact struct {
-	// StateData should store data such as GeneratedData
-	// to be shared with post-processors
 	StateData map[string]interface{}
 }
 

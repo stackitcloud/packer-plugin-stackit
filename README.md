@@ -1,6 +1,6 @@
 # Packer Plugin – STACKIT
 
-This repository contains the **STACKIT Packer plugin**, originally bootstrapped from the [HashiCorp Packer Plugin Scaffolding](https://github.com/hashicorp/packer-plugin-scaffolding).  
+This repository contains the **STACKIT Packer plugin**, originally bootstrapped from the [HashiCorp Packer Plugin Scaffolding](https://github.com/hashicorp/packer-plugin-scaffolding).
 It enables building and provisioning servers on **STACKIT IaaS** (similar to the OpenStack builder) and creating reusable images.
 
 ## Features
@@ -12,6 +12,22 @@ It enables building and provisioning servers on **STACKIT IaaS** (similar to the
   - Supports provisioning via Packer communicators (e.g. `ssh`, `shell`)
   - Creates an image from the server
   - Cleans up all temporary resources (server, IP, keypair)
+
+## Configuration
+
+| Parameter | Req | Description |
+|---|---|---|
+| `project_id` | Yes | STACKIT Project UUID |
+| `token` | Yes | Auth token (or `STACKIT_TOKEN` env) |
+| `region` | Yes | e.g. `eu01` |
+| `availability_zone`| Yes | e.g. `eu01-1` |
+| `network_id` | Yes | Network UUID for the server |
+| `machine_type` | Yes | Server flavor (e.g. `c1.2`) |
+| `image_id` | Yes | Source Image UUID |
+| `boot_volume_size`| Yes | Disk size in GB |
+| `image_name` | No | Name of the final image (default: generated) |
+| `security_group_id`| No | Security Group UUID |
+| `keypair_name` | No | SSH Keypair name (default: generated) |
 
 ## Requirements
 

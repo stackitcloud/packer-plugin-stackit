@@ -9,14 +9,11 @@ import (
 	"github.com/hashicorp/packer-plugin-sdk/multistep"
 	"github.com/stackitcloud/packer-plugin-stackit/builder/logger"
 	"github.com/stackitcloud/stackit-sdk-go/core/config"
+	"github.com/stackitcloud/stackit-sdk-go/core/utils"
 	"github.com/stackitcloud/stackit-sdk-go/services/iaas"
 )
 
 const (
-	stateKeyBootVolumeID = "boot_volume_id"
-	stateKeyImageID      = "image_id"
-	stateKeyImageName    = "image_name"
-
 	imageNamePrefix = "packer"
 
 	volumeReadyTimeout = 10 * time.Minute
@@ -37,17 +34,23 @@ type StepCreateImage struct {
 
 func (s *StepCreateImage) Run(ctx context.Context, state multistep.StateBag) multistep.StepAction {
 	ui := logger.Init(state, "[StepCreateImage] ")
-	ui.Say("Creating image from boot volume …")
+	ui.Say("Creating image from boot volume...")
 
-	bootVolID, _ := state.Get(stateKeyBootVolumeID).(string)
+	bootVolID, _ := state.Get(StateKeyBootVolumeID).(string)
 	bootVolID = strings.TrimSpace(bootVolID)
 	if bootVolID == "" {
-		return halt(state, ui, fmt.Errorf("missing state key: %s", stateKeyBootVolumeID))
+		err := fmt.Errorf("missing state key: %s", StateKeyBootVolumeID)
+		state.Put(StateKeyError, err)
+		ui.Error(err.Error())
+		return multistep.ActionHalt
 	}
 
 	cli, err := iaas.NewAPIClient(config.WithToken(s.Token))
 	if err != nil {
-		return halt(state, ui, err)
+		err = fmt.Errorf("error creating IaaS API client: %w", err)
+		state.Put(StateKeyError, err)
+		ui.Error(err.Error())
+		return multistep.ActionHalt
 	}
 
 	if err := waitForVolumeAvailable(
@@ -55,18 +58,20 @@ func (s *StepCreateImage) Run(ctx context.Context, state multistep.StateBag) mul
 		s.ProjectID, s.Region, bootVolID,
 		volumeReadyTimeout, volumeReadyPoll,
 	); err != nil {
-		return halt(state, ui, err)
+		state.Put(StateKeyError, err)
+		ui.Error(err.Error())
+		return multistep.ActionHalt
 	}
 
 	imageName := s.ImageName
 	if imageName == "" {
 		imageName = fmt.Sprintf("%s-%s", imageNamePrefix, time.Now().UTC().Format("20060102T150405Z"))
 	}
-	state.Put(stateKeyImageName, imageName)
+	state.Put(StateKeyImageName, imageName)
 
 	payload := iaas.ImageFromVolumePayload{
 		Name:       &imageName,
-		DiskFormat: ptr(diskFormat),
+		DiskFormat: utils.Ptr(diskFormat),
 	}
 
 	ui.Message("Creating image (queued)")
@@ -76,37 +81,39 @@ func (s *StepCreateImage) Run(ctx context.Context, state multistep.StateBag) mul
 		ImageFromVolumePayload(payload).
 		Execute()
 	if err != nil {
-		return halt(state, ui, err)
+		err = fmt.Errorf("error creating image: %w", err)
+		state.Put(StateKeyError, err)
+		ui.Error(err.Error())
+		return multistep.ActionHalt
 	}
 
 	if created == nil || created.Id == nil || strings.TrimSpace(*created.Id) == "" {
-		return halt(state, ui, fmt.Errorf("ImageFromVolume returned no image id"))
+		err = fmt.Errorf("ImageFromVolume returned no image id")
+		state.Put(StateKeyError, err)
+		ui.Error(err.Error())
+		return multistep.ActionHalt
 	}
 
 	imageID := strings.TrimSpace(*created.Id)
-	state.Put(stateKeyImageID, imageID)
-	ui.Message("image_id: " + imageID)
+	state.Put(StateKeyImageID, imageID)
+	ui.Message(fmt.Sprintf("Image ID: %s", imageID))
 
 	if err := waitForImageReady(
 		ctx, cli,
 		s.ProjectID, s.Region, imageID,
 		imageReadyTimeout, imageReadyPoll,
 	); err != nil {
-		return halt(state, ui, err)
+		state.Put(StateKeyError, err)
+		ui.Error(err.Error())
+		return multistep.ActionHalt
 	}
 
 	ui.Say("Image created")
-	ui.Message("image_name: " + imageName)
+	ui.Message(fmt.Sprintf("Image Name: %s", imageName))
 	return multistep.ActionContinue
 }
 
 func (s *StepCreateImage) Cleanup(state multistep.StateBag) {}
-
-func halt(state multistep.StateBag, ui interface{ Error(string) }, err error) multistep.StepAction {
-	state.Put("error", err)
-	ui.Error(err.Error())
-	return multistep.ActionHalt
-}
 
 func waitForVolumeAvailable(
 	ctx context.Context,
@@ -192,5 +199,3 @@ func waitForImageReady(
 		}
 	}
 }
-
-func ptr[T any](v T) *T { return &v }

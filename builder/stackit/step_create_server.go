@@ -28,39 +28,31 @@ type StepCreateServer struct {
 	SecurityGroupID  string
 }
 
-const (
-	stateKeyServerID         = "server_id"
-	stateKeyPrimaryNICID     = "primary_nic_id"
-	stateKeyPrimaryNetworkID = "primary_network_id"
-	stateKeyPublicIPAddr     = "public_ip"
-	stateKeyPrivateIPAddr    = "private_ip"
-)
-
 func (s *StepCreateServer) Run(ctx context.Context, state multistep.StateBag) multistep.StepAction {
-	ui := logger.Init(state, "[StepCreateServer] [Run] ")
-	ui.Say("Creating server…")
+	ui := logger.Init(state, "[StepCreateServer] ")
+	ui.Say("Creating server...")
 
 	iaasClient, err := iaas.NewAPIClient(
 		config.WithToken(s.Token),
 	)
 	if err != nil {
-		err = fmt.Errorf("[IaaS API] creating client: %w", err)
-		state.Put("error", err)
+		err = fmt.Errorf("error creating IaaS API client: %w", err)
+		state.Put(StateKeyError, err)
 		ui.Error(err.Error())
 		return multistep.ActionHalt
 	}
 
 	var keypairName *string
-	if v, ok := state.GetOk(stateKeyKeypairName); ok {
+	if v, ok := state.GetOk(StateKeyKeypairName); ok {
 		if n, _ := v.(string); n != "" {
 			keypairName = &n
-			ui.Message("using keypair: " + n)
+			ui.Message(fmt.Sprintf("Using keypair: %s", n))
 		}
 	}
 
 	if s.NetworkID == "" || len(s.NetworkID) < 36 {
-		err := fmt.Errorf("network_id is empty/invalid. Please use a valid Network ID")
-		state.Put("error", err)
+		err := fmt.Errorf("network_id is empty or invalid")
+		state.Put(StateKeyError, err)
 		ui.Error(err.Error())
 		return multistep.ActionHalt
 	}
@@ -86,51 +78,50 @@ func (s *StepCreateServer) Run(ctx context.Context, state multistep.StateBag) mu
 	}
 
 	if s.SecurityGroupID != "" {
-		sg := []string{s.SecurityGroupID}
-		payload.SecurityGroups = &sg
+		payload.SecurityGroups = &[]string{s.SecurityGroupID}
 	}
 
 	server, err := iaasClient.CreateServer(ctx, s.ProjectID, s.Region).
 		CreateServerPayload(payload).Execute()
 	if err != nil {
-		err = fmt.Errorf("[IaaS API] Create server: %w", err)
-		state.Put("error", err)
+		err = fmt.Errorf("error creating server: %w", err)
+		state.Put(StateKeyError, err)
 		ui.Error(err.Error())
 		return multistep.ActionHalt
 	}
 	if server == nil || server.Id == nil || *server.Id == "" {
-		err = fmt.Errorf("[IaaS API] Create server returned nil/empty ID")
-		state.Put("error", err)
+		err = fmt.Errorf("server creation returned nil or empty ID")
+		state.Put(StateKeyError, err)
 		ui.Error(err.Error())
 		return multistep.ActionHalt
 	}
-	ui.Message(fmt.Sprintf("server id: %s", *server.Id))
+	ui.Message(fmt.Sprintf("Server created with ID: %s", *server.Id))
+	ui.Message("Waiting for server to become ready...")
 
 	server, err = wait.CreateServerWaitHandler(ctx, iaasClient, s.ProjectID, s.Region, *server.Id).WaitWithContext(ctx)
 	if err != nil {
-		err = fmt.Errorf("[IaaS API] wait create: %w", err)
-		state.Put("error", err)
+		err = fmt.Errorf("error waiting for server creation: %w", err)
+		state.Put(StateKeyError, err)
 		ui.Error(err.Error())
 		return multistep.ActionHalt
 	}
 
 	if server.BootVolume != nil && server.BootVolume.Id != nil {
-		state.Put("boot_volume_id", *server.BootVolume.Id)
+		state.Put(StateKeyBootVolumeID, *server.BootVolume.Id)
 	}
 
-	state.Put("server_id", *server.Id)
-	ui.Say("Server created and ready")
+	state.Put(StateKeyServerID, *server.Id)
+	ui.Say("Server is ready")
 	return multistep.ActionContinue
 }
 
 func (s *StepCreateServer) Cleanup(state multistep.StateBag) {
-	ui := logger.Init(state, "[StepCreateServer] [Cleanup] ")
+	ui := logger.Init(state, "[StepCreateServer] ")
 
-	serverID, _ := state.Get(stateKeyServerID).(string)
-	bootVolumeID, _ := state.Get(stateKeyBootVolumeID).(string)
+	serverID, _ := state.Get(StateKeyServerID).(string)
+	bootVolumeID, _ := state.Get(StateKeyBootVolumeID).(string)
 
 	if serverID == "" && bootVolumeID == "" {
-		ui.Message("Nothing to do")
 		return
 	}
 
@@ -138,37 +129,35 @@ func (s *StepCreateServer) Cleanup(state multistep.StateBag) {
 		config.WithToken(s.Token),
 	)
 	if err != nil {
-		ui.Message("Cannot create client: " + err.Error())
+		ui.Error(fmt.Sprintf("Error creating client for cleanup: %s", err))
 		return
 	}
 
 	if serverID != "" {
-		ui.Say("Deleting server " + serverID + " …")
+		ui.Say(fmt.Sprintf("Cleaning up server %s...", serverID))
 
 		var httpResp *http.Response
 		ctxWithResp := runtime.WithCaptureHTTPResponse(context.Background(), &httpResp)
 
 		if err := cli.DeleteServer(ctxWithResp, s.ProjectID, s.Region, serverID).Execute(); err != nil {
-			ui.Message("create-server: " + err.Error())
+			ui.Error(fmt.Sprintf("Error deleting server: %s", err))
 		} else if httpResp != nil {
-			if reqID := firstHeader(httpResp.Header, wait.XRequestIDHeader); reqID != "" {
+			if reqID := httpResp.Header.Get(wait.XRequestIDHeader); reqID != "" {
 				if _, err := wait.ProjectRequestWaitHandler(
 					context.Background(), cli, s.ProjectID, s.Region, reqID,
 				).WaitWithContext(context.Background()); err != nil {
-					ui.Message("create-server wait: " + err.Error())
+					ui.Error(fmt.Sprintf("Error waiting for server deletion: %s", err))
 				}
 			}
 		}
 	}
 
 	if bootVolumeID != "" {
-		ui.Say("Deleting boot volume " + bootVolumeID + " …")
+		ui.Say(fmt.Sprintf("Cleaning up boot volume %s...", bootVolumeID))
 		if err := cli.DeleteVolume(
 			context.Background(), s.ProjectID, s.Region, bootVolumeID,
 		).Execute(); err != nil {
-			ui.Message("delete-volume: " + err.Error())
+			ui.Error(fmt.Sprintf("Error deleting volume: %s", err))
 		}
 	}
-
-	ui.Say("Cleanup finished.")
 }

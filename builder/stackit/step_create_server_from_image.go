@@ -17,8 +17,6 @@ import (
 	"github.com/stackitcloud/stackit-sdk-go/services/iaas/wait"
 )
 
-const stateKeyTestServerID = "test_server_id"
-
 const (
 	testServerNamePrefix = "packer-test"
 	testBootVolumeSizeGB = int64(10)
@@ -37,24 +35,32 @@ type StepTestCreateServerFromImage struct {
 func (s *StepTestCreateServerFromImage) Run(ctx context.Context, state multistep.StateBag) multistep.StepAction {
 	ui := logger.Init(state, "[StepTestCreateServerFromImage] ")
 
-	imageID, _ := state.Get(stateKeyImageID).(string)
+	imageID, _ := state.Get(StateKeyImageID).(string)
 	imageID = strings.TrimSpace(imageID)
 	if imageID == "" {
-		return halt(state, ui, fmt.Errorf("missing state key: %s", stateKeyImageID))
+		err := fmt.Errorf("missing state key: %s", StateKeyImageID)
+		state.Put(StateKeyError, err)
+		ui.Error(err.Error())
+		return multistep.ActionHalt
 	}
 
 	if err := s.validate(); err != nil {
-		return halt(state, ui, err)
+		state.Put(StateKeyError, err)
+		ui.Error(err.Error())
+		return multistep.ActionHalt
 	}
 
 	cli, err := iaas.NewAPIClient(config.WithToken(s.Token))
 	if err != nil {
-		return halt(state, ui, fmt.Errorf("[IaaS API] creating client: %w", err))
+		err = fmt.Errorf("error creating IaaS API client: %w", err)
+		state.Put(StateKeyError, err)
+		ui.Error(err.Error())
+		return multistep.ActionHalt
 	}
 
 	name := fmt.Sprintf("%s-%s", testServerNamePrefix, time.Now().UTC().Format("20060102T150405Z"))
 
-	ui.Say(fmt.Sprintf("Creating TEST server from image %q …", imageID))
+	ui.Say(fmt.Sprintf("Creating TEST server from image %q...", imageID))
 
 	payload := iaas.CreateServerPayload{
 		Name:             utils.Ptr(name),
@@ -77,42 +83,55 @@ func (s *StepTestCreateServerFromImage) Run(ctx context.Context, state multistep
 
 	srv, err := cli.CreateServer(ctx, s.ProjectID, s.Region).CreateServerPayload(payload).Execute()
 	if err != nil {
-		return halt(state, ui, fmt.Errorf("[IaaS API] CreateServer(test): %w", err))
+		err = fmt.Errorf("error creating test server: %w", err)
+		state.Put(StateKeyError, err)
+		ui.Error(err.Error())
+		return multistep.ActionHalt
 	}
 	if srv == nil || srv.Id == nil || strings.TrimSpace(*srv.Id) == "" {
-		return halt(state, ui, fmt.Errorf("[IaaS API] CreateServer(test) returned empty ID"))
+		err = fmt.Errorf("test server creation returned empty ID")
+		state.Put(StateKeyError, err)
+		ui.Error(err.Error())
+		return multistep.ActionHalt
 	}
 
 	testServerID := strings.TrimSpace(*srv.Id)
-	state.Put(stateKeyTestServerID, testServerID)
-	ui.Message("test_server_id: " + testServerID)
+	state.Put(StateKeyTestServerID, testServerID)
+	ui.Message(fmt.Sprintf("Test Server ID: %s", testServerID))
 
 	if _, err := wait.CreateServerWaitHandler(ctx, cli, s.ProjectID, s.Region, testServerID).WaitWithContext(ctx); err != nil {
-		return halt(state, ui, fmt.Errorf("[IaaS API] wait test server ready: %w", err))
+		err = fmt.Errorf("error waiting for test server readiness: %w", err)
+		state.Put(StateKeyError, err)
+		ui.Error(err.Error())
+		return multistep.ActionHalt
 	}
 
 	ui.Say("Test server is ready")
 
 	if defaultSmokeWait > 0 {
-		ui.Message(fmt.Sprintf("Smoke wait %s …", defaultSmokeWait))
+		ui.Message(fmt.Sprintf("Smoke wait %s ...", defaultSmokeWait))
 		if err := sleepOrCancelErr(ctx, defaultSmokeWait); err != nil {
-			return halt(state, ui, err)
+			state.Put(StateKeyError, err)
+			ui.Error(err.Error())
+			return multistep.ActionHalt
 		}
 	}
 
 	if err := deleteServerAndWait(ctx, ui, cli, s.ProjectID, s.Region, testServerID); err != nil {
-		return halt(state, ui, err)
+		state.Put(StateKeyError, err)
+		ui.Error(err.Error())
+		return multistep.ActionHalt
 	}
 
-	state.Put(stateKeyTestServerID, "")
+	state.Put(StateKeyTestServerID, "")
 	ui.Say("Test server deleted")
 	return multistep.ActionContinue
 }
 
 func (s *StepTestCreateServerFromImage) Cleanup(state multistep.StateBag) {
-	ui := logger.Init(state, "[StepTestCreateServerFromImage] [Cleanup] ")
+	ui := logger.Init(state, "[StepTestCreateServerFromImage] ")
 
-	testServerID, _ := state.Get(stateKeyTestServerID).(string)
+	testServerID, _ := state.Get(StateKeyTestServerID).(string)
 	testServerID = strings.TrimSpace(testServerID)
 	if testServerID == "" {
 		return
@@ -120,7 +139,7 @@ func (s *StepTestCreateServerFromImage) Cleanup(state multistep.StateBag) {
 
 	cli, err := iaas.NewAPIClient(config.WithToken(s.Token))
 	if err != nil {
-		ui.Message("cleanup: cannot create client: " + err.Error())
+		ui.Error(fmt.Sprintf("Error creating client for cleanup: %s", err))
 		return
 	}
 
@@ -128,11 +147,11 @@ func (s *StepTestCreateServerFromImage) Cleanup(state multistep.StateBag) {
 	defer cancel()
 
 	if err := deleteServerAndWait(ctx, ui, cli, s.ProjectID, s.Region, testServerID); err != nil {
-		ui.Message("cleanup: delete test server: " + err.Error())
+		ui.Error(fmt.Sprintf("Error deleting test server: %s", err))
 		return
 	}
 
-	state.Put(stateKeyTestServerID, "")
+	state.Put(StateKeyTestServerID, "")
 	ui.Say("Test server deleted (cleanup).")
 }
 
@@ -158,32 +177,31 @@ func deleteServerAndWait(
 	ui interface {
 		Say(string)
 		Message(string)
+		Error(string)
 	},
 	cli *iaas.APIClient,
 	projectID, region, serverID string,
 ) error {
-	ui.Say("Deleting test server " + serverID + " …")
+	ui.Say(fmt.Sprintf("Deleting test server %s...", serverID))
 
 	var httpResp *http.Response
 	ctxWithResp := runtime.WithCaptureHTTPResponse(ctx, &httpResp)
 
 	if err := cli.DeleteServer(ctxWithResp, projectID, region, serverID).Execute(); err != nil {
-		return fmt.Errorf("[IaaS API] DeleteServer(test=%s): %w", serverID, err)
+		return fmt.Errorf("error deleting test server (%s): %w", serverID, err)
 	}
 
 	if httpResp == nil {
 		return nil
 	}
 
-	reqID := firstHeader(httpResp.Header, wait.XRequestIDHeader)
+	reqID := httpResp.Header.Get(wait.XRequestIDHeader)
 	if reqID == "" {
 		return nil
 	}
 
-	ui.Message("request_id: " + reqID)
-
 	if _, err := wait.ProjectRequestWaitHandler(ctx, cli, projectID, region, reqID).WaitWithContext(ctx); err != nil {
-		return fmt.Errorf("[IaaS API] wait delete test server: %w", err)
+		return fmt.Errorf("error waiting for test server deletion: %w", err)
 	}
 
 	return nil
