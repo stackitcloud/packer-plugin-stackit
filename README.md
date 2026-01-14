@@ -15,19 +15,20 @@ It enables building and provisioning servers on **STACKIT IaaS** (similar to the
 
 ## Configuration
 
-| Parameter | Req | Description |
+| Parameter | Type | Description |
 |---|---|---|
-| `project_id` | Yes | STACKIT Project UUID |
-| `token` | Yes | Auth token (or `STACKIT_TOKEN` env) |
-| `region` | Yes | e.g. `eu01` |
-| `availability_zone`| Yes | e.g. `eu01-1` |
-| `network_id` | Yes | Network UUID for the server |
-| `machine_type` | Yes | Server flavor (e.g. `c1.2`) |
-| `image_id` | Yes | Source Image UUID |
-| `boot_volume_size`| Yes | Disk size in GB |
-| `image_name` | No | Name of the final image (default: generated) |
-| `security_group_id`| No | Security Group UUID |
-| `keypair_name` | No | SSH Keypair name (default: generated) |
+| `project_id` | string | STACKIT Project UUID |
+| `token` | string | Auth token (or `STACKIT_TOKEN` env) |
+| `region` | string | e.g. `eu01` |
+| `network_id` | string | Network UUID for the server |
+| `availability_zone` | string | e.g. `eu01-1` |
+| `machine_type` | string | Server flavor (e.g. `g1.1`) |
+| `image_id` | string | Source Image UUID |
+| `boot_volume_size` | int | Disk size in GB |
+| `image_name` | string | Name of the final image (default: generated) |
+| `server_name` | string | Name of temporary server (default: generated) |
+| `security_group_id` | string | Security Group UUID |
+| `keypair_name` | string | SSH Keypair name (default: generated) |
 
 ## Requirements
 
