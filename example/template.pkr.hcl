@@ -17,6 +17,7 @@ variable "machine_type" { type = string }
 variable "image_id" { type = string }
 variable "boot_volume_size" { type = number }
 variable "security_group_id" { type = string }
+variable "image_name" { type = string }
 
 source "stackit" "demo" {
   project_id        = var.project_id
@@ -29,6 +30,7 @@ source "stackit" "demo" {
   image_id          = var.image_id
   boot_volume_size  = var.boot_volume_size
   security_group_id = var.security_group_id
+  image_name        = var.image_name
 
   communicator = "ssh"
   ssh_port     = 22

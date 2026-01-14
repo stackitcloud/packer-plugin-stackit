@@ -39,6 +39,7 @@ type Config struct {
 	ImageID          string `mapstructure:"image_id"`
 	BootVolumeSizeGB int64  `mapstructure:"boot_volume_size"`
 	SecurityGroupID  string `mapstructure:"security_group_id"`
+	ImageName        string `mapstructure:"image_name"`
 
 	Comm        communicator.Config `mapstructure:",squash"`
 	KeyPairName string              `mapstructure:"keypair_name"`
@@ -132,6 +133,7 @@ func (b *Builder) Run(ctx context.Context, ui packer.Ui, hook packer.Hook) (pack
 			ProjectID: b.config.ProjectID,
 			Region:    b.config.Region,
 			Token:     b.config.Token,
+			ImageName: b.config.ImageName,
 		},
 
 		&StepTestCreateServerFromImage{

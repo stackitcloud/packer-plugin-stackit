@@ -32,6 +32,7 @@ type StepCreateImage struct {
 	ProjectID string
 	Region    string
 	Token     string
+	ImageName string
 }
 
 func (s *StepCreateImage) Run(ctx context.Context, state multistep.StateBag) multistep.StepAction {
@@ -57,7 +58,10 @@ func (s *StepCreateImage) Run(ctx context.Context, state multistep.StateBag) mul
 		return halt(state, ui, err)
 	}
 
-	imageName := fmt.Sprintf("%s-%s", imageNamePrefix, time.Now().UTC().Format("20060102T150405Z"))
+	imageName := s.ImageName
+	if imageName == "" {
+		imageName = fmt.Sprintf("%s-%s", imageNamePrefix, time.Now().UTC().Format("20060102T150405Z"))
+	}
 	state.Put(stateKeyImageName, imageName)
 
 	payload := iaas.ImageFromVolumePayload{
