@@ -21,14 +21,14 @@ type FlatConfig struct {
 	NetworkID                 *string           `mapstructure:"network_id" cty:"network_id" hcl:"network_id"`
 	ProjectID                 *string           `mapstructure:"project_id" cty:"project_id" hcl:"project_id"`
 	Region                    *string           `mapstructure:"region" cty:"region" hcl:"region"`
-	Token                     *string           `mapstructure:"token" cty:"token" hcl:"token"`
-	ServerName                *string           `mapstructure:"server_name" cty:"server_name" hcl:"server_name"`
 	AvailabilityZone          *string           `mapstructure:"availability_zone" cty:"availability_zone" hcl:"availability_zone"`
 	MachineType               *string           `mapstructure:"machine_type" cty:"machine_type" hcl:"machine_type"`
 	ImageID                   *string           `mapstructure:"image_id" cty:"image_id" hcl:"image_id"`
 	BootVolumeSizeGB          *int64            `mapstructure:"boot_volume_size" cty:"boot_volume_size" hcl:"boot_volume_size"`
 	SecurityGroupID           *string           `mapstructure:"security_group_id" cty:"security_group_id" hcl:"security_group_id"`
 	ImageName                 *string           `mapstructure:"image_name" cty:"image_name" hcl:"image_name"`
+	Labels                    map[string]string `mapstructure:"labels" cty:"labels" hcl:"labels"`
+	ServiceAccountKeyPath     *string           `mapstructure:"service_account_key_path" cty:"service_account_key_path" hcl:"service_account_key_path"`
 	Type                      *string           `mapstructure:"communicator" cty:"communicator" hcl:"communicator"`
 	PauseBeforeConnect        *string           `mapstructure:"pause_before_connecting" cty:"pause_before_connecting" hcl:"pause_before_connecting"`
 	SSHHost                   *string           `mapstructure:"ssh_host" cty:"ssh_host" hcl:"ssh_host"`
@@ -98,14 +98,14 @@ func (*FlatConfig) HCL2Spec() map[string]hcldec.Spec {
 		"network_id":                   &hcldec.AttrSpec{Name: "network_id", Type: cty.String, Required: false},
 		"project_id":                   &hcldec.AttrSpec{Name: "project_id", Type: cty.String, Required: false},
 		"region":                       &hcldec.AttrSpec{Name: "region", Type: cty.String, Required: false},
-		"token":                        &hcldec.AttrSpec{Name: "token", Type: cty.String, Required: false},
-		"server_name":                  &hcldec.AttrSpec{Name: "server_name", Type: cty.String, Required: false},
 		"availability_zone":            &hcldec.AttrSpec{Name: "availability_zone", Type: cty.String, Required: false},
 		"machine_type":                 &hcldec.AttrSpec{Name: "machine_type", Type: cty.String, Required: false},
 		"image_id":                     &hcldec.AttrSpec{Name: "image_id", Type: cty.String, Required: false},
 		"boot_volume_size":             &hcldec.AttrSpec{Name: "boot_volume_size", Type: cty.Number, Required: false},
 		"security_group_id":            &hcldec.AttrSpec{Name: "security_group_id", Type: cty.String, Required: false},
 		"image_name":                   &hcldec.AttrSpec{Name: "image_name", Type: cty.String, Required: false},
+		"labels":                       &hcldec.AttrSpec{Name: "labels", Type: cty.Map(cty.String), Required: false},
+		"service_account_key_path":     &hcldec.AttrSpec{Name: "service_account_key_path", Type: cty.String, Required: false},
 		"communicator":                 &hcldec.AttrSpec{Name: "communicator", Type: cty.String, Required: false},
 		"pause_before_connecting":      &hcldec.AttrSpec{Name: "pause_before_connecting", Type: cty.String, Required: false},
 		"ssh_host":                     &hcldec.AttrSpec{Name: "ssh_host", Type: cty.String, Required: false},

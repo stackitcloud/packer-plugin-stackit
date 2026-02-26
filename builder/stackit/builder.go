@@ -3,7 +3,6 @@ package stackit
 import (
 	"context"
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/hashicorp/hcl/v2/hcldec"
@@ -13,34 +12,37 @@ import (
 	commonsteps "github.com/hashicorp/packer-plugin-sdk/multistep/commonsteps"
 	"github.com/hashicorp/packer-plugin-sdk/packer"
 	"github.com/hashicorp/packer-plugin-sdk/template/config"
+
+	"github.com/stackitcloud/packer-plugin-stackit/builder/stackit/iaas"
+	"github.com/stackitcloud/packer-plugin-stackit/builder/stackit/steps"
 )
 
 const BuilderId = "stackit.builder"
 
 const (
-	defaultSmokeBootVolumeSizeGB int64         = 10
-	defaultSmokeWait             time.Duration = 10 * time.Second
+	StateKeyServiceAccountKeyPath = "service_account_key_path"
 )
 
 type Config struct {
 	common.PackerConfig `mapstructure:",squash"`
 
-	NetworkID        string `mapstructure:"network_id"`
-	ProjectID        string `mapstructure:"project_id"`
-	Region           string `mapstructure:"region"`
-	Token            string `mapstructure:"token"`
-	ServerName       string `mapstructure:"server_name"`
-	AvailabilityZone string `mapstructure:"availability_zone"`
-	MachineType      string `mapstructure:"machine_type"`
-	ImageID          string `mapstructure:"image_id"`
-	BootVolumeSizeGB int64  `mapstructure:"boot_volume_size"`
-	SecurityGroupID  string `mapstructure:"security_group_id"`
-	ImageName        string `mapstructure:"image_name"`
+	NetworkID        string            `mapstructure:"network_id"`
+	ProjectID        string            `mapstructure:"project_id"`
+	Region           string            `mapstructure:"region"`
+	AvailabilityZone string            `mapstructure:"availability_zone"`
+	MachineType      string            `mapstructure:"machine_type"`
+	ImageID          string            `mapstructure:"image_id"`
+	BootVolumeSizeGB int64             `mapstructure:"boot_volume_size"`
+	SecurityGroupID  string            `mapstructure:"security_group_id"`
+	ImageName        string            `mapstructure:"image_name"`
+	Labels           map[string]string `mapstructure:"labels"`
+
+	ServiceAccountKeyPath string `mapstructure:"service_account_key_path"`
+	Endpoint              string `mapstructure:"endpoint"`
 
 	Comm        communicator.Config `mapstructure:",squash"`
 	KeyPairName string              `mapstructure:"keypair_name"`
 }
-
 type Builder struct {
 	config Config
 	runner multistep.Runner
@@ -48,15 +50,6 @@ type Builder struct {
 
 func (b *Builder) ConfigSpec() hcldec.ObjectSpec {
 	return b.config.FlatMapstructure().HCL2Spec()
-}
-
-func setIfEmptyFromEnv(dst *string, envKey string) {
-	if *dst != "" {
-		return
-	}
-	if v := os.Getenv(envKey); v != "" {
-		*dst = v
-	}
 }
 
 func (b *Builder) Prepare(raws ...interface{}) ([]string, []string, error) {
@@ -67,74 +60,77 @@ func (b *Builder) Prepare(raws ...interface{}) ([]string, []string, error) {
 		return nil, nil, err
 	}
 
-	setIfEmptyFromEnv(&b.config.Token, "STACKIT_TOKEN")
-
-	var errs *packer.MultiError
-	if b.config.Token == "" {
-		errs = packer.MultiErrorAppend(errs, fmt.Errorf("token is required"))
+	var errors *packer.MultiError
+	if b.config.ServiceAccountKeyPath == "" {
+		errors = packer.MultiErrorAppend(errors, fmt.Errorf("service_account_key_path is required"))
 	}
 	if b.config.ProjectID == "" {
-		errs = packer.MultiErrorAppend(errs, fmt.Errorf("project_id is required"))
+		errors = packer.MultiErrorAppend(errors, fmt.Errorf("project_id is required"))
 	}
 	if b.config.Region == "" {
-		errs = packer.MultiErrorAppend(errs, fmt.Errorf("region is required"))
-	}
-	if b.config.NetworkID == "" {
-		errs = packer.MultiErrorAppend(errs, fmt.Errorf("network_id is required"))
+		errors = packer.MultiErrorAppend(errors, fmt.Errorf("region is required"))
 	}
 	if b.config.AvailabilityZone == "" {
-		errs = packer.MultiErrorAppend(errs, fmt.Errorf("availability_zone is required"))
+		errors = packer.MultiErrorAppend(errors, fmt.Errorf("availability_zone is required"))
 	}
 	if b.config.MachineType == "" {
-		errs = packer.MultiErrorAppend(errs, fmt.Errorf("machine_type is required"))
+		errors = packer.MultiErrorAppend(errors, fmt.Errorf("machine_type is required"))
 	}
 	if b.config.ImageID == "" {
-		errs = packer.MultiErrorAppend(errs, fmt.Errorf("image_id is required"))
+		errors = packer.MultiErrorAppend(errors, fmt.Errorf("image_id is required"))
 	}
 	if b.config.BootVolumeSizeGB <= 0 {
-		errs = packer.MultiErrorAppend(errs, fmt.Errorf("boot_volume_size must be greater than 0"))
+		errors = packer.MultiErrorAppend(errors, fmt.Errorf("boot_volume_size must be greater than 0"))
 	}
 
-	if errs != nil && len(errs.Errors) > 0 {
-		return nil, nil, errs
+	if errors != nil && len(errors.Errors) > 0 {
+		return nil, nil, errors
+	}
+
+	if b.config.ImageName == "" {
+		b.config.ImageName = fmt.Sprintf("packer-%s", time.Now().UTC().Format("20060102T150405Z"))
 	}
 
 	return nil, nil, nil
 }
 
 func (b *Builder) Run(ctx context.Context, ui packer.Ui, hook packer.Hook) (packer.Artifact, error) {
+	service, err := iaas.NewStackitService(b.config.ServiceAccountKeyPath, b.config.ProjectID, b.config.Region, b.config.Endpoint)
+	if err != nil {
+		return nil, fmt.Errorf("failed to initialize Stackit service: %w", err)
+	}
+
 	steps := []multistep.Step{
 		&communicator.StepSSHKeyGen{
 			CommConf:            &b.config.Comm,
 			SSHTemporaryKeyPair: b.config.Comm.SSHTemporaryKeyPair,
 		},
-		&StepImportKeypair{
-			Region:      b.config.Region,
-			Token:       b.config.Token,
-			KeypairName: b.config.KeyPairName,
-			Comm:        &b.config.Comm,
+		&steps.ImportKeypair{
+			Service:    service,
+			ConfigName: b.config.KeyPairName,
+			Comm:       &b.config.Comm,
 		},
-		&StepCreateServer{
-			NetworkID:        b.config.NetworkID,
-			ProjectID:        b.config.ProjectID,
-			Region:           b.config.Region,
-			Token:            b.config.Token,
-			ServerName:       b.config.ServerName,
+		&steps.CreateNetwork{
+			Service:  service,
+			ConfigID: b.config.NetworkID,
+		},
+		&steps.CreateSecurityGroup{
+			Service:  service,
+			ConfigID: b.config.SecurityGroupID,
+		},
+		&steps.CreateServer{
+			Service:          service,
+			ServerName:       b.config.ImageName + "-server",
 			AvailabilityZone: b.config.AvailabilityZone,
 			MachineType:      b.config.MachineType,
 			ImageID:          b.config.ImageID,
 			BootVolumeSizeGB: b.config.BootVolumeSizeGB,
-			SecurityGroupID:  b.config.SecurityGroupID,
 		},
-		&StepCreatePublicIP{
-			ProjectID: b.config.ProjectID,
-			Region:    b.config.Region,
-			Token:     b.config.Token,
+		&steps.CreatePublicIP{
+			Service: service,
 		},
-		&StepAttachPublicIP{
-			ProjectID: b.config.ProjectID,
-			Region:    b.config.Region,
-			Token:     b.config.Token,
+		&steps.AttachPublicIP{
+			Service: service,
 		},
 		&communicator.StepConnect{
 			Config:    &b.config.Comm,
@@ -143,25 +139,18 @@ func (b *Builder) Run(ctx context.Context, ui packer.Ui, hook packer.Hook) (pack
 		},
 		new(commonsteps.StepProvision),
 
-		&StepStopServer{
-			ProjectID: b.config.ProjectID,
-			Region:    b.config.Region,
-			Token:     b.config.Token,
+		&steps.StopServer{
+			Service: service,
 		},
-
-		&StepDeleteServer{
-			ProjectID: b.config.ProjectID,
-			Region:    b.config.Region,
-			Token:     b.config.Token,
+		&steps.DeleteServer{
+			Service: service,
 		},
-
-		&StepCreateImage{
-			ProjectID: b.config.ProjectID,
-			Region:    b.config.Region,
-			Token:     b.config.Token,
-			ImageName: b.config.ImageName,
+		&steps.CreateImage{
+			Service:     service,
+			ImageName:   b.config.ImageName,
+			BaseImageID: b.config.ImageID,
+			Labels:      b.config.Labels,
 		},
-
 		&commonsteps.StepCleanupTempKeys{
 			Comm: &b.config.Comm,
 		},
@@ -170,19 +159,36 @@ func (b *Builder) Run(ctx context.Context, ui packer.Ui, hook packer.Hook) (pack
 	state := new(multistep.BasicStateBag)
 	state.Put("hook", hook)
 	state.Put("ui", ui)
+	state.Put("image_name", b.config.ImageName)
 
 	b.runner = commonsteps.NewRunner(steps, b.config.PackerConfig, ui)
 	b.runner.Run(ctx, state)
 
-	if err, ok := state.GetOk(StateKeyError); ok {
+	if err, ok := state.GetOk("error"); ok {
 		return nil, err.(error)
 	}
 
-	imageID, _ := state.Get(StateKeyImageID).(string)
+	imageID, _ := state.Get("image_id").(string)
 	artifact := &Artifact{
 		StateData: map[string]interface{}{
-			StateKeyImageID: imageID,
+			"image_id": imageID,
 		},
 	}
 	return artifact, nil
+}
+
+func CommHostFromState() func(multistep.StateBag) (string, error) {
+	return func(state multistep.StateBag) (string, error) {
+		if v, ok := state.GetOk("public_ip"); ok {
+			if ip, _ := v.(string); ip != "" {
+				return ip, nil
+			}
+		}
+		if v, ok := state.GetOk("private_ip"); ok {
+			if ip, _ := v.(string); ip != "" {
+				return ip, nil
+			}
+		}
+		return "", fmt.Errorf("no SSH host in state (public_ip/private_ip)")
+	}
 }

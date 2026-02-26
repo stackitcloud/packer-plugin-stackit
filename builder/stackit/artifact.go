@@ -1,4 +1,3 @@
-
 package stackit
 
 type Artifact struct {
