@@ -14,11 +14,18 @@ import (
 type StepStopServer struct {
 	ProjectID string
 	Region    string
-	Token     string
 }
 
 func (s *StepStopServer) Run(ctx context.Context, state multistep.StateBag) multistep.StepAction {
 	ui := logger.Init(state, "[StepStopServer] ")
+
+	serviceAccountKeyPath, ok := state.Get(StateKeyServiceAccountKeyPath).(string)
+	if !ok || serviceAccountKeyPath == "" {
+		err := fmt.Errorf("missing %s in state", StateKeyServiceAccountKeyPath)
+		state.Put(StateKeyError, err)
+		ui.Error(err.Error())
+		return multistep.ActionHalt
+	}
 
 	serverID, _ := state.Get(StateKeyServerID).(string)
 	if serverID == "" {
@@ -28,7 +35,7 @@ func (s *StepStopServer) Run(ctx context.Context, state multistep.StateBag) mult
 		return multistep.ActionHalt
 	}
 
-	cli, err := iaas.NewAPIClient(config.WithToken(s.Token))
+	cli, err := iaas.NewAPIClient(config.WithServiceAccountKeyPath(serviceAccountKeyPath))
 	if err != nil {
 		err = fmt.Errorf("error creating IaaS API client: %w", err)
 		state.Put(StateKeyError, err)

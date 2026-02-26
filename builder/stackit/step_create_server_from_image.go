@@ -17,15 +17,11 @@ import (
 	"github.com/stackitcloud/stackit-sdk-go/services/iaas/wait"
 )
 
-const (
-	testServerNamePrefix = "packer-test"
-	testBootVolumeSizeGB = int64(10)
-)
+const testBootVolumeSizeGB = int64(10)
 
 type StepTestCreateServerFromImage struct {
 	ProjectID string
 	Region    string
-	Token     string
 
 	NetworkID        string
 	AvailabilityZone string
@@ -34,6 +30,14 @@ type StepTestCreateServerFromImage struct {
 
 func (s *StepTestCreateServerFromImage) Run(ctx context.Context, state multistep.StateBag) multistep.StepAction {
 	ui := logger.Init(state, "[StepTestCreateServerFromImage] ")
+
+	serviceAccountKeyPath, ok := state.Get(StateKeyServiceAccountKeyPath).(string)
+	if !ok || serviceAccountKeyPath == "" {
+		err := fmt.Errorf("missing %s in state", StateKeyServiceAccountKeyPath)
+		state.Put(StateKeyError, err)
+		ui.Error(err.Error())
+		return multistep.ActionHalt
+	}
 
 	imageID, _ := state.Get(StateKeyImageID).(string)
 	imageID = strings.TrimSpace(imageID)
@@ -50,7 +54,7 @@ func (s *StepTestCreateServerFromImage) Run(ctx context.Context, state multistep
 		return multistep.ActionHalt
 	}
 
-	cli, err := iaas.NewAPIClient(config.WithToken(s.Token))
+	cli, err := iaas.NewAPIClient(config.WithServiceAccountKeyPath(serviceAccountKeyPath))
 	if err != nil {
 		err = fmt.Errorf("error creating IaaS API client: %w", err)
 		state.Put(StateKeyError, err)
@@ -58,7 +62,8 @@ func (s *StepTestCreateServerFromImage) Run(ctx context.Context, state multistep
 		return multistep.ActionHalt
 	}
 
-	name := fmt.Sprintf("%s-%s", testServerNamePrefix, time.Now().UTC().Format("20060102T150405Z"))
+	imageName, _ := state.Get(StateKeyImageName).(string)
+	name := fmt.Sprintf("%s-test-server", imageName)
 
 	ui.Say(fmt.Sprintf("Creating TEST server from image %q...", imageID))
 
@@ -137,7 +142,13 @@ func (s *StepTestCreateServerFromImage) Cleanup(state multistep.StateBag) {
 		return
 	}
 
-	cli, err := iaas.NewAPIClient(config.WithToken(s.Token))
+	serviceAccountKeyPath, ok := state.Get(StateKeyServiceAccountKeyPath).(string)
+	if !ok || serviceAccountKeyPath == "" {
+		ui.Error(fmt.Sprintf("missing %s in state", StateKeyServiceAccountKeyPath))
+		return
+	}
+
+	cli, err := iaas.NewAPIClient(config.WithServiceAccountKeyPath(serviceAccountKeyPath))
 	if err != nil {
 		ui.Error(fmt.Sprintf("Error creating client for cleanup: %s", err))
 		return
@@ -156,8 +167,8 @@ func (s *StepTestCreateServerFromImage) Cleanup(state multistep.StateBag) {
 }
 
 func (s *StepTestCreateServerFromImage) validate() error {
-	if strings.TrimSpace(s.ProjectID) == "" || strings.TrimSpace(s.Region) == "" || strings.TrimSpace(s.Token) == "" {
-		return fmt.Errorf("missing ProjectID/Region/Token in StepTestCreateServerFromImage")
+	if strings.TrimSpace(s.ProjectID) == "" || strings.TrimSpace(s.Region) == "" {
+		return fmt.Errorf("missing ProjectID/Region in StepTestCreateServerFromImage")
 	}
 	networkID := strings.TrimSpace(s.NetworkID)
 	if networkID == "" {

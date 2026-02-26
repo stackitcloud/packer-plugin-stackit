@@ -18,22 +18,27 @@ import (
 type StepCreateServer struct {
 	ProjectID        string
 	Region           string
-	Token            string
 	ServerName       string
 	AvailabilityZone string
 	MachineType      string
 	ImageID          string
 	BootVolumeSizeGB int64
-	NetworkID        string
-	SecurityGroupID  string
 }
 
 func (s *StepCreateServer) Run(ctx context.Context, state multistep.StateBag) multistep.StepAction {
 	ui := logger.Init(state, "[StepCreateServer] ")
 	ui.Say("Creating server...")
 
+	serviceAccountKeyPath, ok := state.Get(StateKeyServiceAccountKeyPath).(string)
+	if !ok || serviceAccountKeyPath == "" {
+		err := fmt.Errorf("missing %s in state", StateKeyServiceAccountKeyPath)
+		state.Put(StateKeyError, err)
+		ui.Error(err.Error())
+		return multistep.ActionHalt
+	}
+
 	iaasClient, err := iaas.NewAPIClient(
-		config.WithToken(s.Token),
+		config.WithServiceAccountKeyPath(serviceAccountKeyPath),
 	)
 	if err != nil {
 		err = fmt.Errorf("error creating IaaS API client: %w", err)
@@ -50,7 +55,8 @@ func (s *StepCreateServer) Run(ctx context.Context, state multistep.StateBag) mu
 		}
 	}
 
-	if s.NetworkID == "" || len(s.NetworkID) < 36 {
+	networkID, _ := state.Get("network_id").(string)
+	if networkID == "" || len(networkID) < 36 {
 		err := fmt.Errorf("network_id is empty or invalid")
 		state.Put(StateKeyError, err)
 		ui.Error(err.Error())
@@ -63,7 +69,7 @@ func (s *StepCreateServer) Run(ctx context.Context, state multistep.StateBag) mu
 		MachineType:      utils.Ptr(s.MachineType),
 		Networking: &iaas.CreateServerPayloadGetNetworkingArgType{
 			CreateServerNetworking: &iaas.CreateServerNetworking{
-				NetworkId: utils.Ptr(s.NetworkID),
+				NetworkId: utils.Ptr(networkID),
 			},
 		},
 		BootVolume: &iaas.CreateServerPayloadGetBootVolumeArgType{
@@ -77,8 +83,9 @@ func (s *StepCreateServer) Run(ctx context.Context, state multistep.StateBag) mu
 		KeypairName: keypairName,
 	}
 
-	if s.SecurityGroupID != "" {
-		payload.SecurityGroups = &[]string{s.SecurityGroupID}
+	securityGroupID, _ := state.Get("security_group_id").(string)
+	if securityGroupID != "" {
+		payload.SecurityGroups = &[]string{securityGroupID}
 	}
 
 	server, err := iaasClient.CreateServer(ctx, s.ProjectID, s.Region).
@@ -125,8 +132,14 @@ func (s *StepCreateServer) Cleanup(state multistep.StateBag) {
 		return
 	}
 
+	serviceAccountKeyPath, ok := state.Get(StateKeyServiceAccountKeyPath).(string)
+	if !ok || serviceAccountKeyPath == "" {
+		ui.Error(fmt.Sprintf("missing %s in state", StateKeyServiceAccountKeyPath))
+		return
+	}
+
 	cli, err := iaas.NewAPIClient(
-		config.WithToken(s.Token),
+		config.WithServiceAccountKeyPath(serviceAccountKeyPath),
 	)
 	if err != nil {
 		ui.Error(fmt.Sprintf("Error creating client for cleanup: %s", err))

@@ -18,15 +18,22 @@ import (
 type StepCreatePublicIP struct {
 	ProjectID string
 	Region    string
-	Token     string
 }
 
 func (s *StepCreatePublicIP) Run(ctx context.Context, state multistep.StateBag) multistep.StepAction {
 	ui := logger.Init(state, "[StepCreatePublicIP] ")
 	ui.Say("Creating Public IP...")
 
+	serviceAccountKeyPath, ok := state.Get(StateKeyServiceAccountKeyPath).(string)
+	if !ok || serviceAccountKeyPath == "" {
+		err := fmt.Errorf("missing %s in state", StateKeyServiceAccountKeyPath)
+		state.Put(StateKeyError, err)
+		ui.Error(err.Error())
+		return multistep.ActionHalt
+	}
+
 	cli, err := iaas.NewAPIClient(
-		config.WithToken(s.Token),
+		config.WithServiceAccountKeyPath(serviceAccountKeyPath),
 	)
 	if err != nil {
 		err = fmt.Errorf("error creating IaaS API client: %w", err)
@@ -72,8 +79,14 @@ func (s *StepCreatePublicIP) Cleanup(state multistep.StateBag) {
 		return
 	}
 
+	serviceAccountKeyPath, ok := state.Get(StateKeyServiceAccountKeyPath).(string)
+	if !ok || serviceAccountKeyPath == "" {
+		ui.Error(fmt.Sprintf("missing %s in state", StateKeyServiceAccountKeyPath))
+		return
+	}
+
 	cli, err := iaas.NewAPIClient(
-		config.WithToken(s.Token),
+		config.WithServiceAccountKeyPath(serviceAccountKeyPath),
 	)
 	if err != nil {
 		ui.Error(fmt.Sprintf("Error creating client for cleanup: %s", err))

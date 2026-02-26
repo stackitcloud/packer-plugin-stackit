@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"time"
 
 	"golang.org/x/crypto/ssh"
 
@@ -18,14 +17,20 @@ import (
 
 type StepImportKeypair struct {
 	Region      string
-	Token       string
 	KeypairName string
-	Labels      map[string]interface{}
 	Comm        *communicator.Config
 }
 
 func (s *StepImportKeypair) Run(ctx context.Context, state multistep.StateBag) multistep.StepAction {
 	ui := logger.Init(state, "[StepImportKeypair] ")
+
+	serviceAccountKeyPath, ok := state.Get(StateKeyServiceAccountKeyPath).(string)
+	if !ok || serviceAccountKeyPath == "" {
+		err := fmt.Errorf("missing %s in state", StateKeyServiceAccountKeyPath)
+		state.Put(StateKeyError, err)
+		ui.Error(err.Error())
+		return multistep.ActionHalt
+	}
 
 	pubKey, err := s.findPublicKey(state)
 	if err != nil || pubKey == "" {
@@ -37,14 +42,13 @@ func (s *StepImportKeypair) Run(ctx context.Context, state multistep.StateBag) m
 
 	name := strings.TrimSpace(s.KeypairName)
 	if name == "" {
-		name = fmt.Sprintf("packer-%d", time.Now().UnixNano())
+		imageName, _ := state.Get(StateKeyImageName).(string)
+		name = fmt.Sprintf("%s-keypair", imageName)
 	}
 
 	ui.Say(fmt.Sprintf("Importing stackit ssh keypair %q...", name))
 
-	cli, cerr := iaas.NewAPIClient(
-		config.WithToken(s.Token),
-	)
+	cli, cerr := iaas.NewAPIClient(config.WithServiceAccountKeyPath(serviceAccountKeyPath))
 	if cerr != nil {
 		err = fmt.Errorf("error creating IaaS API client: %w", cerr)
 		state.Put(StateKeyError, err)
@@ -54,9 +58,6 @@ func (s *StepImportKeypair) Run(ctx context.Context, state multistep.StateBag) m
 
 	payload := iaas.NewCreateKeyPairPayload(pubKey)
 	payload.SetName(name)
-	if s.Labels != nil {
-		payload.SetLabels(s.Labels)
-	}
 
 	_, err = cli.
 		CreateKeyPair(ctx).
@@ -82,9 +83,13 @@ func (s *StepImportKeypair) Cleanup(state multistep.StateBag) {
 		return
 	}
 
-	cli, err := iaas.NewAPIClient(
-		config.WithToken(s.Token),
-	)
+	serviceAccountKeyPath, ok := state.Get(StateKeyServiceAccountKeyPath).(string)
+	if !ok || serviceAccountKeyPath == "" {
+		ui.Error(fmt.Sprintf("missing %s in state", StateKeyServiceAccountKeyPath))
+		return
+	}
+
+	cli, err := iaas.NewAPIClient(config.WithServiceAccountKeyPath(serviceAccountKeyPath))
 	if err != nil {
 		ui.Error(fmt.Sprintf("Error creating client for cleanup: %s", err))
 		return
