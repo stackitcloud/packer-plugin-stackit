@@ -4,7 +4,7 @@
 service_account_key_path = "sa-key.json"
 project_id               = "b6919590-2081-4f5b-81ed-2d8eef06db82"
 
-# endpoint = "https://iaas.api.eu01.qa.stackit.cloud"
+# endpoint = ""
 region                   = "eu01"
 availability_zone        = "eu01-1"
 machine_type             = "g1.1"
