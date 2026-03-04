@@ -15,20 +15,63 @@ It enables building and provisioning servers on **STACKIT IaaS** (similar to the
 
 ## Configuration
 
-| Parameter | Type | Description |
-|---|---|---|
-| `project_id` | string | STACKIT Project UUID |
-| `token` | string | Auth token (or `STACKIT_TOKEN` env) |
-| `region` | string | e.g. `eu01` |
-| `network_id` | string | Network UUID for the server |
-| `availability_zone` | string | e.g. `eu01-1` |
-| `machine_type` | string | Server flavor (e.g. `g1.1`) |
-| `image_id` | string | Source Image UUID |
-| `boot_volume_size` | int | Disk size in GB |
-| `image_name` | string | Name of the final image (default: generated) |
-| `server_name` | string | Name of temporary server (default: generated) |
-| `security_group_id` | string | Security Group UUID |
-| `keypair_name` | string | SSH Keypair name (default: generated) |
+### Authentication
+
+| Parameter | Required | Default | Description |
+|---|---|---|---|
+| `service_account_key_path` | **Yes** | — | Path to the STACKIT service account key JSON file. Can also be set via `STACKIT_SERVICE_ACCOUNT_KEY_PATH`. |
+| `endpoint` | No | — | Custom API endpoint URL for the STACKIT SDK. Useful for targeting QA or testing environments. |
+
+### Project & Region
+
+| Parameter | Required | Default | Description |
+|---|---|---|---|
+| `project_id` | **Yes** | — | STACKIT project UUID. |
+| `region` | No | `eu01` | Region to deploy in. |
+| `availability_zone` | No | `eu01-1` | Availability zone for the server. |
+
+### Server
+
+| Parameter | Required | Default | Description |
+|---|---|---|---|
+| `machine_type` | No | `g1.1` | VM size / flavor. |
+| `image_id` | **Yes** | — | Base image UUID to build from. |
+| `boot_volume_size` | No | `4` | Boot volume size in GB. |
+
+### Networking
+
+| Parameter | Required | Default | Description |
+|---|---|---|---|
+| `network_id` | No | — | Network UUID. If empty, a temporary network is created and cleaned up automatically. |
+| `security_group_id` | No | — | Security Group UUID. If empty, a temporary security group is created and cleaned up automatically. |
+
+### Image Output
+
+| Parameter | Required | Default | Description |
+|---|---|---|---|
+| `image_name` | No | `packer-<timestamp>` | Name of the output image. Also used as the base name for all auto-created resources (server, network, security group, keypair). |
+| `labels` | No | `{}` | Map of key-value pairs to apply as labels to the created image. |
+
+
+### SSH
+
+| Parameter | Required | Default | Description |
+|---|---|---|---|
+| `keypair_name` | No | `<image_name>-keypair` | SSH keypair name. If empty, generated from `image_name`. |
+
+### Auto-Generated Resource Names
+
+When `image_name` is set (e.g. `my-app`), all auto-created resources are named consistently:
+
+| Resource | Generated Name |
+|---|---|
+| Server | `my-app-server` |
+| Network | `my-app-network` |
+| Security Group | `my-app-sg` |
+| Keypair | `my-app-keypair` |
+| Test Server | `my-app-test-server` |
+
+If `image_name` is not set, it defaults to `packer-<timestamp>`.
 
 ## Requirements
 
@@ -68,7 +111,11 @@ cp ./packer-plugin-stackit "$PACKER_PLUGIN_PATH/github.com/stackitcloud/stackit/
 
 ## Example Build
 
-An example template is provided in the `example/` folder.
+Example templates are provided in the `example/` folder:
+
+- `template.pkr.hcl` — Main Packer template with all variables
+- `minimal.pkrvars.hcl` — Only required fields
+- `full.pkrvars.hcl` — Every field explicitly set
 
 1. Change into the example directory:
 
@@ -82,16 +129,11 @@ cd example
 packer init .
 ```
 
-3. Validate the template:
+3. Validate and build:
 
 ```bash
-packer validate -var-file=vars.pkrvars.hcl .
-```
-
-4. Run the build:
-
-```bash
-packer build -var-file=vars.pkrvars.hcl .
+packer validate -var-file=minimal.pkrvars.hcl .
+packer build -var-file=minimal.pkrvars.hcl .
 ```
 
 ### Typical Build Flow
