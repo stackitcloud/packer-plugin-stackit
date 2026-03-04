@@ -23,6 +23,7 @@ const (
 	StateKeyServiceAccountKeyPath = "service_account_key_path"
 )
 
+//go:generate packer-sdc mapstructure-to-hcl2 -type Config
 type Config struct {
 	common.PackerConfig `mapstructure:",squash"`
 
@@ -68,19 +69,20 @@ func (b *Builder) Prepare(raws ...interface{}) ([]string, []string, error) {
 		errors = packer.MultiErrorAppend(errors, fmt.Errorf("project_id is required"))
 	}
 	if b.config.Region == "" {
-		errors = packer.MultiErrorAppend(errors, fmt.Errorf("region is required"))
+		b.config.Region = "eu01"
 	}
 	if b.config.AvailabilityZone == "" {
-		errors = packer.MultiErrorAppend(errors, fmt.Errorf("availability_zone is required"))
+		b.config.AvailabilityZone = "eu01-1"
 	}
 	if b.config.MachineType == "" {
-		errors = packer.MultiErrorAppend(errors, fmt.Errorf("machine_type is required"))
-	}
-	if b.config.ImageID == "" {
-		errors = packer.MultiErrorAppend(errors, fmt.Errorf("image_id is required"))
+		b.config.MachineType = "g1.1"
 	}
 	if b.config.BootVolumeSizeGB <= 0 {
-		errors = packer.MultiErrorAppend(errors, fmt.Errorf("boot_volume_size must be greater than 0"))
+		b.config.BootVolumeSizeGB = 4
+	}
+
+	if b.config.ImageID == "" {
+		errors = packer.MultiErrorAppend(errors, fmt.Errorf("image_id is required"))
 	}
 
 	if errors != nil && len(errors.Errors) > 0 {

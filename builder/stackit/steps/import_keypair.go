@@ -40,7 +40,7 @@ func (s *ImportKeypair) Run(ctx context.Context, state multistep.StateBag) multi
 	log.Message("Importing temporary keypair...")
 
 	imageName, _ := state.Get("image_name").(string)
-	s.keyName = imageName
+	s.keyName = imageName + "-keypair"
 
 	keypair, err := s.Service.ImportKeypair(ctx, s.keyName, string(s.Comm.SSHPublicKey))
 	if err != nil {

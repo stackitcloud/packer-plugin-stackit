@@ -31,7 +31,7 @@ func (s *CreateSecurityGroup) Run(ctx context.Context, state multistep.StateBag)
 	}
 
 	imageName, _ := state.Get("image_name").(string)
-	securityGroupName := imageName
+	securityGroupName := imageName + "-sg"
 
 	log.Message(fmt.Sprintf("No Security Group ID provided. Creating a temporary one: %s", securityGroupName))
 
