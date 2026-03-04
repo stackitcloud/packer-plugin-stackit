@@ -58,6 +58,7 @@ It enables building and provisioning servers on **STACKIT IaaS** (similar to the
 | Parameter | Required | Default | Description |
 |---|---|---|---|
 | `keypair_name` | No | `<image_name>-keypair` | SSH keypair name. If empty, generated from `image_name`. |
+| `ssh_username` | No | `ubuntu` | SSH username to connect with. |
 
 ### Auto-Generated Resource Names
 

@@ -1,5 +1,5 @@
 # Minimal configuration — only required fields.
-# Usage: packer build -var-file=minimal.pkrvars.hcl template.pkr.hcl
+# Usage: packer build -var-file=example/minimal.pkrvars.hcl example/template.pkr.hcl
 
 service_account_key_path = "sa-key.json"
 project_id               = "b6919590-2081-4f5b-81ed-2d8eef06db82"

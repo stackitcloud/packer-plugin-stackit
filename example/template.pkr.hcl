@@ -77,6 +77,11 @@ variable "keypair_name" {
   default = ""
 }
 
+variable "ssh_username" {
+  type    = string
+  default = "ubuntu"
+}
+
 source "stackit" "demo" {
   service_account_key_path = var.service_account_key_path
   project_id        = var.project_id
@@ -95,7 +100,7 @@ source "stackit" "demo" {
   keypair_name = var.keypair_name
   communicator = "ssh"
   ssh_port     = 22
-  ssh_username = "ubuntu"
+  ssh_username = var.ssh_username
   ssh_timeout  = "1m"
 }
 

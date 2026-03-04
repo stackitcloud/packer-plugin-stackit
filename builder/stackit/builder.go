@@ -80,6 +80,9 @@ func (b *Builder) Prepare(raws ...interface{}) ([]string, []string, error) {
 	if b.config.BootVolumeSizeGB <= 0 {
 		b.config.BootVolumeSizeGB = 4
 	}
+	if b.config.Comm.SSHUsername == "" {
+		b.config.Comm.SSHUsername = "ubuntu"
+	}
 
 	if b.config.ImageID == "" {
 		errors = packer.MultiErrorAppend(errors, fmt.Errorf("image_id is required"))
