@@ -37,6 +37,7 @@ type Config struct {
 	SecurityGroupID  string            `mapstructure:"security_group_id"`
 	ImageName        string            `mapstructure:"image_name"`
 	Labels           map[string]string `mapstructure:"labels"`
+	UserData         string            `mapstructure:"user_data"`
 
 	ServiceAccountKeyPath string `mapstructure:"service_account_key_path"`
 	Endpoint              string `mapstructure:"endpoint"`
@@ -130,6 +131,7 @@ func (b *Builder) Run(ctx context.Context, ui packer.Ui, hook packer.Hook) (pack
 			MachineType:      b.config.MachineType,
 			ImageID:          b.config.ImageID,
 			BootVolumeSizeGB: b.config.BootVolumeSizeGB,
+			UserData:         b.config.UserData,
 		},
 		&steps.CreatePublicIP{
 			Service: service,

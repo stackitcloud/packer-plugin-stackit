@@ -16,6 +16,7 @@ type CreateServerOpts struct {
 	SecurityGroupID     string
 	KeypairName         *string
 	DeleteOnTermination bool
+	UserData            string
 }
 
 type IaaSService interface {

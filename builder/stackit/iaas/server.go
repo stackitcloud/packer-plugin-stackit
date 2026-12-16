@@ -34,6 +34,11 @@ func (s *stackitService) CreateServer(ctx context.Context, opts CreateServerOpts
 		KeypairName: opts.KeypairName,
 	}
 
+	if opts.UserData != "" {
+		userDataBytes := []byte(opts.UserData)
+		payload.UserData = &userDataBytes
+	}
+
 	if opts.SecurityGroupID != "" {
 		payload.SecurityGroups = &[]string{opts.SecurityGroupID}
 	}
