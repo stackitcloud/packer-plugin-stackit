@@ -37,6 +37,7 @@ It enables building and provisioning servers on **STACKIT IaaS** (similar to the
 | `machine_type` | No | `g1.1` | VM size / flavor. |
 | `image_id` | **Yes** | — | Base image UUID to build from. |
 | `boot_volume_size` | No | `4` | Boot volume size in GB. |
+| `user_data` | No | — | Cloud-init / user data script passed to the server on first boot. |
 
 ### Networking
 
