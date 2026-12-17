@@ -31,6 +31,17 @@ func (s *stackitService) CreateSecurityGroup(ctx context.Context, name string) (
 	return &models.SecurityGroup{ID: *sg.Id}, nil
 }
 
+func formatCIDR(ip string) string {
+	ip = strings.TrimSpace(ip)
+	if ip == "" || ip == "0.0.0.0" || ip == "0.0.0.0/0" {
+		return "0.0.0.0/0"
+	}
+	if strings.Contains(ip, "/") {
+		return ip
+	}
+	return ip + "/32"
+}
+
 func (s *stackitService) AddSecurityGroupRuleSSH(ctx context.Context, sgID, ip string) error {
 	sshRule := iaasAPI.CreateSecurityGroupRulePayload{
 		Direction: utils.Ptr("ingress"),
@@ -42,7 +53,7 @@ func (s *stackitService) AddSecurityGroupRuleSSH(ctx context.Context, sgID, ip s
 			Min: utils.Ptr(int64(22)),
 			Max: utils.Ptr(int64(22)),
 		},
-		IpRange: utils.Ptr(ip + "/32"),
+		IpRange: utils.Ptr(formatCIDR(ip)),
 	}
 	_, err := s.client.CreateSecurityGroupRule(ctx, s.projectID, s.region, sgID).
 		CreateSecurityGroupRulePayload(sshRule).Execute()
@@ -59,7 +70,7 @@ func (s *stackitService) AddSecurityGroupRuleICMP(ctx context.Context, sgID, ip 
 		Protocol: &iaasAPI.CreateProtocol{
 			String: utils.Ptr("icmp"),
 		},
-		IpRange: utils.Ptr(ip + "/32"),
+		IpRange: utils.Ptr(formatCIDR(ip)),
 	}
 	_, err := s.client.CreateSecurityGroupRule(ctx, s.projectID, s.region, sgID).
 		CreateSecurityGroupRulePayload(icmpRule).Execute()
