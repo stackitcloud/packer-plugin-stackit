@@ -16,6 +16,7 @@ type CreateServer struct {
 	MachineType      string
 	ImageID          string
 	BootVolumeSizeGB int64
+	UserData         string
 }
 
 func (s *CreateServer) Run(ctx context.Context, state multistep.StateBag) multistep.StepAction {
@@ -52,6 +53,11 @@ func (s *CreateServer) Run(ctx context.Context, state multistep.StateBag) multis
 	securityGroupID, _ := state.Get("security_group_id").(string)
 	if securityGroupID != "" {
 		options.SecurityGroupID = securityGroupID
+	}
+
+	if s.UserData != "" {
+		log.Message("Applying user_data...")
+		options.UserData = s.UserData
 	}
 
 	server, err := s.Service.CreateServer(ctx, options)
