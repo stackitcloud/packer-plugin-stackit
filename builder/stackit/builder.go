@@ -3,6 +3,7 @@ package stackit
 import (
 	"context"
 	"fmt"
+	"os"
 	"time"
 
 	"github.com/hashicorp/hcl/v2/hcldec"
@@ -62,6 +63,27 @@ func (b *Builder) Prepare(raws ...interface{}) ([]string, []string, error) {
 		return nil, nil, err
 	}
 
+	// Environment variable fallbacks
+	if b.config.ServiceAccountKeyPath == "" {
+		b.config.ServiceAccountKeyPath = os.Getenv("STACKIT_SERVICE_ACCOUNT_KEY_PATH")
+	}
+	if b.config.ProjectID == "" {
+		b.config.ProjectID = os.Getenv("STACKIT_PROJECT_ID")
+	}
+	if b.config.Region == "" {
+		b.config.Region = os.Getenv("STACKIT_REGION")
+	}
+	if b.config.AvailabilityZone == "" {
+		b.config.AvailabilityZone = os.Getenv("STACKIT_AVAILABILITY_ZONE")
+	}
+	if b.config.Endpoint == "" {
+		if ep := os.Getenv("STACKIT_ENDPOINT"); ep != "" {
+			b.config.Endpoint = ep
+		} else {
+			b.config.Endpoint = os.Getenv("STACKIT_IAAS_ENDPOINT")
+		}
+	}
+
 	var errors *packer.MultiError
 	if b.config.ServiceAccountKeyPath == "" {
 		errors = packer.MultiErrorAppend(errors, fmt.Errorf("service_account_key_path is required"))
@@ -87,6 +109,10 @@ func (b *Builder) Prepare(raws ...interface{}) ([]string, []string, error) {
 
 	if b.config.ImageID == "" {
 		errors = packer.MultiErrorAppend(errors, fmt.Errorf("image_id is required"))
+	}
+
+	if es := b.config.Comm.Prepare(nil); len(es) > 0 {
+		errors = packer.MultiErrorAppend(errors, es...)
 	}
 
 	if errors != nil && len(errors.Errors) > 0 {

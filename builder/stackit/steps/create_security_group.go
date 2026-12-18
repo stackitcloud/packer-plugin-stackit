@@ -51,7 +51,7 @@ func (s *CreateSecurityGroup) Run(ctx context.Context, state multistep.StateBag)
 	publicIPAddress, err := s.getPublicIP()
 	if err != nil {
 		log.Message("Warning: could not get public IP; adding SSH rule for 0.0.0.0/0")
-		publicIPAddress = "0.0.0.0"
+		publicIPAddress = "0.0.0.0/0"
 	} else {
 		log.Message(fmt.Sprintf("Adding SSH rule for IP %s", publicIPAddress))
 	}
